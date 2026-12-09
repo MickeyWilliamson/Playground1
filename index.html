@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chroma Playground — Interactive Primary Shape Sandbox</title>
+  <meta
+    name="description"
+    content="A playful creative sandbox where Red Circles, Yellow Triangles, and Blue Squares bounce, orbit, spark, bloom, and harmonize with each other."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main class="stage" aria-label="Interactive shape playground">
+    <canvas id="playground-canvas" aria-label="Shape interaction canvas"></canvas>
+
+    <!-- Top floating HUD -->
+    <header class="hud-top">
+      <div class="brand-pill">
+        <span class="brand-mark" aria-hidden="true">
+          <span class="dot-r"></span>
+          <span class="dot-y"></span>
+          <span class="dot-b"></span>
+        </span>
+        <div class="brand-text">
+          <h1 class="brand-title">Chroma Playground</h1>
+          <span id="shape-counter" class="shape-counter" aria-live="polite">3 shapes</span>
+        </div>
+      </div>
+
+      <button
+        id="btn-guide"
+        class="guide-trigger"
+        type="button"
+        aria-expanded="false"
+        aria-controls="guide-panel"
+      >
+        <span>Reactions</span>
+        <span id="discovery-badge" class="discovery-badge">0 / 7</span>
+      </button>
+    </header>
+
+    <!-- Discovery Toast -->
+    <div id="discovery-toast" class="discovery-toast" role="status" aria-live="polite">
+      <span id="toast-swatch" class="toast-swatch" aria-hidden="true"></span>
+      <span id="toast-label" class="toast-label"></span>
+    </div>
+
+    <!-- Collapsible Reactions Field Guide -->
+    <aside id="guide-panel" class="guide-panel" aria-label="Shape reactions guide">
+      <div class="guide-header">
+        <h2>Shape Reactions</h2>
+      </div>
+      <p class="guide-subtitle">
+        Every primary color has its own physics personality. Bring shapes together to discover all 7 reactions.
+      </p>
+
+      <ul class="reaction-list" id="reaction-list">
+        <li class="reaction-item" data-reaction="red-yellow">
+          <span class="reaction-pair" aria-hidden="true">
+            <span class="mini-shape mini-r"></span>
+            <span class="mini-shape mini-y"></span>
+          </span>
+          <span class="reaction-copy">
+            <span class="reaction-name">Solar Boost</span>
+            <span class="reaction-desc">Red supercharges Yellow in an orange flare.</span>
+          </span>
+          <span class="reaction-status" aria-hidden="true">✓</span>
+        </li>
+
+        <li class="reaction-item" data-reaction="red-blue">
+          <span class="reaction-pair" aria-hidden="true">
+            <span class="mini-shape mini-r"></span>
+            <span class="mini-shape mini-b"></span>
+          </span>
+          <span class="reaction-copy">
+            <span class="reaction-name">Violet Orbit</span>
+            <span class="reaction-desc">Red &amp; Blue lock into a swirling magnetic dance.</span>
+          </span>
+          <span class="reaction-status" aria-hidden="true">✓</span>
+        </li>
+
+        <li class="reaction-item" data-reaction="yellow-blue">
+          <span class="reaction-pair" aria-hidden="true">
+            <span class="mini-shape mini-y"></span>
+            <span class="mini-shape mini-b"></span>
+          </span>
+          <span class="reaction-copy">
+            <span class="reaction-name">Emerald Bloom</span>
+            <span class="reaction-desc">Yellow &amp; Blue calm into a green petal bloom.</span>
+          </span>
+          <span class="reaction-status" aria-hidden="true">✓</span>
+        </li>
+
+        <li class="reaction-item" data-reaction="red-red">
+          <span class="reaction-pair" aria-hidden="true">
+            <span class="mini-shape mini-r"></span>
+            <span class="mini-shape mini-r"></span>
+          </span>
+          <span class="reaction-copy">
+            <span class="reaction-name">Elastic Pop</span>
+            <span class="reaction-desc">Two Reds ricochet with shockwaves &amp; extra bounce.</span>
+          </span>
+          <span class="reaction-status" aria-hidden="true">✓</span>
+        </li>
+
+        <li class="reaction-item" data-reaction="yellow-yellow">
+          <span class="reaction-pair" aria-hidden="true">
+            <span class="mini-shape mini-y"></span>
+            <span class="mini-shape mini-y"></span>
+          </span>
+          <span class="reaction-copy">
+            <span class="reaction-name">Spark Chain</span>
+            <span class="reaction-desc">Yellows arc lightning and swarm in sync.</span>
+          </span>
+          <span class="reaction-status" aria-hidden="true">✓</span>
+        </li>
+
+        <li class="reaction-item" data-reaction="blue-blue">
+          <span class="reaction-pair" aria-hidden="true">
+            <span class="mini-shape mini-b"></span>
+            <span class="mini-shape mini-b"></span>
+          </span>
+          <span class="reaction-copy">
+            <span class="reaction-name">Calm Tide</span>
+            <span class="reaction-desc">Two Blues form a liquid bridge that gently pulls others in.</span>
+          </span>
+          <span class="reaction-status" aria-hidden="true">✓</span>
+        </li>
+
+        <li class="reaction-item" data-reaction="triad">
+          <span class="reaction-pair" aria-hidden="true">
+            <span class="mini-shape mini-r"></span>
+            <span class="mini-shape mini-y"></span>
+            <span class="mini-shape mini-b"></span>
+          </span>
+          <span class="reaction-copy">
+            <span class="reaction-name">Prism Harmony</span>
+            <span class="reaction-desc">Bring Red, Yellow &amp; Blue close for a prismatic chord.</span>
+          </span>
+          <span class="reaction-status" aria-hidden="true">✓</span>
+        </li>
+      </ul>
+
+      <div class="guide-tips">
+        <strong>Controls:</strong> Click canvas to place · Drag &amp; flick to toss · Right-click or double-click a shape to pop it.<br />
+        Keys: <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> shape · <kbd>Space</kbd> drop trio · <kbd>G</kbd> gravity · <kbd>M</kbd> sound
+      </div>
+    </aside>
+
+    <!-- Gentle first-visit hint -->
+    <p id="onboarding-hint" class="onboarding-hint">
+      Drag shapes together to see them react — or click anywhere to drop more
+    </p>
+
+    <!-- Floating bottom control dock -->
+    <nav class="dock-wrap" aria-label="Shape tools and controls">
+      <div class="dock">
+        <div class="dock-group" role="radiogroup" aria-label="Active shape brush">
+          <button
+            id="select-red"
+            class="shape-btn is-active"
+            type="button"
+            data-shape="red"
+            role="radio"
+            aria-checked="true"
+            title="Red Circle (Key 1)"
+          >
+            <span class="shape-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="18" height="18">
+                <circle cx="10" cy="10" r="8" fill="#E24A3B" />
+              </svg>
+            </span>
+            <span>Red</span>
+            <span class="key-hint">1</span>
+          </button>
+
+          <button
+            id="select-yellow"
+            class="shape-btn"
+            type="button"
+            data-shape="yellow"
+            role="radio"
+            aria-checked="false"
+            title="Yellow Triangle (Key 2)"
+          >
+            <span class="shape-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="18" height="18">
+                <path d="M10 2.2 L18.2 16.8 Q18.8 17.8 17.6 17.8 L2.4 17.8 Q1.2 17.8 1.8 16.8 Z" fill="#F2B807" />
+              </svg>
+            </span>
+            <span>Yellow</span>
+            <span class="key-hint">2</span>
+          </button>
+
+          <button
+            id="select-blue"
+            class="shape-btn"
+            type="button"
+            data-shape="blue"
+            role="radio"
+            aria-checked="false"
+            title="Blue Square (Key 3)"
+          >
+            <span class="shape-icon" aria-hidden="true">
+              <svg viewBox="0 0 20 20" width="18" height="18">
+                <rect x="2.5" y="2.5" width="15" height="15" rx="3.8" fill="#2B6BE4" />
+              </svg>
+            </span>
+            <span>Blue</span>
+            <span class="key-hint">3</span>
+          </button>
+        </div>
+
+        <span class="dock-divider" aria-hidden="true"></span>
+
+        <div class="dock-group">
+          <button id="btn-trio" class="action-btn" type="button" title="Drop a Red, Yellow, and Blue trio (Space)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M10 4v12M4 10h12" />
+            </svg>
+            <span class="btn-label">Trio</span>
+          </button>
+
+          <button id="btn-gravity" class="action-btn" type="button" aria-pressed="false" title="Toggle gentle gravity (G)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 3.5v11" />
+              <path d="M6 11l4 4 4-4" />
+              <path d="M4.5 17h11" />
+            </svg>
+            <span class="btn-label">Gravity</span>
+          </button>
+
+          <button id="btn-sound" class="action-btn is-on" type="button" aria-pressed="true" title="Toggle musical sound effects (M)">
+            <svg id="icon-sound-on" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.5 8h3l4-3.5v11l-4-3.5h-3z" />
+              <path d="M13.8 7.2a4 4 0 0 1 0 5.6" />
+              <path d="M16 5a7 7 0 0 1 0 10" />
+            </svg>
+            <svg id="icon-sound-off" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+              <path d="M3.5 8h3l4-3.5v11l-4-3.5h-3z" />
+              <path d="M13.5 7.5l4 5M17.5 7.5l-4 5" />
+            </svg>
+            <span class="btn-label">Sound</span>
+          </button>
+
+          <button id="btn-clear" class="action-btn" type="button" title="Clear canvas (C)">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M4.5 6h11M8 6V4.2h4V6M6.5 6l.7 10h5.6l.7-10" />
+            </svg>
+            <span class="btn-label">Clear</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
