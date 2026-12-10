@@ -1,36 +1,32 @@
-# Playground1 — Chroma Playground
+# Primal Color
 
-An experimental creative web sandbox where primary-colored shapes (**Red Circles**, **Yellow Triangles**, and **Blue Squares**) interact with unique physics, color-blending reactions, and gentle musical chimes.
+A fast-paced, Memphis-styled abstract tower-capture RTS built with pure HTML5 Canvas and decoupled ES Modules (zero build step, mobile touch + desktop mouse ready).
 
-## Shape Reactions
+## Gameplay
 
-Bring shapes together on the canvas to discover all 7 interactions:
+- **Choose your primary color:** Red (`#FF2D2D`), Yellow (`#FFE600`), or Blue (`#007FFF`).
+- **Instant 50% Wave Send:** Click/touch and drag from your tower to an enemy or neutral tower to attack, or to a friendly tower to reinforce.
+- **Multi-Tower Chain-Drag:** Sweep across multiple friendly towers in one motion to launch a coordinated strike. Drag back to the origin tower (or release on empty space) to cancel.
+- **Deterministic Combat + Color Blending:** Opposing troops trade 1-for-1 on collision anywhere on the arena, erupting in classic RYB secondary-color bursts (Orange, Green, Purple). Defending towers grant a deterministic **+20% defense shield** (every 5th incoming hit absorbed).
+- **Economy & Victory:** Owned towers spawn at equal speed up to a soft cap of 50 (friendly reinforcements can overflow). Neutral towers start at 10 and never regenerate. Eliminate all enemy towers and active enemy troops to win.
+- **Rule of 3s:** 3 primary colors, 3 symmetric arenas (**Classic Hex**, **Prism Core**, **Memphis Maze**), 3 fair-economy AI difficulties (**Easy**, **Normal**, **Hard**), and 3 randomized CPU personalities (**Aggressive**, **Defensive**, **Balanced**).
 
-| Shapes | Reaction | What Happens |
-| --- | --- | --- |
-| **Red + Yellow** | **Solar Boost** | Red supercharges Yellow in an orange flare with a burst of speed and spin. |
-| **Red + Blue** | **Violet Orbit** | Red and Blue lock into a swirling violet magnetic dance, shedding floating sparks. |
-| **Yellow + Blue** | **Emerald Bloom** | Yellow and Blue calm down and blossom into an emerald green ring with drifting petals. |
-| **Red + Red** | **Elastic Pop** | Two Reds ricochet with shockwaves and extra bounce. |
-| **Yellow + Yellow** | **Spark Chain** | Nearby Yellows arc golden lightning and swarm in sync. |
-| **Blue + Blue** | **Calm Tide** | Two Blues form a translucent liquid bridge that gently pulls other shapes toward their center. |
-| **Red + Yellow + Blue** | **Prism Harmony** | Cluster all three primaries together for a prismatic triangle, confetti burst, and major-9th chord. |
+## Architecture (Godot-Portable)
 
-## Controls
+Simulation logic in `src/sim/` runs at a pure 60 Hz fixed timestep with zero Canvas or DOM dependencies:
 
-- **Click / Tap empty canvas**: Drop the selected shape (`1` Red, `2` Yellow, `3` Blue)
-- **Drag & Flick any shape**: Move it near other shapes or toss it across the canvas
-- **Double-click or Right-click a shape**: Pop it
-- **Shortcuts**: `Space` drop a trio · `G` toggle gravity · `M` toggle sound · `C` clear canvas · `?` toggle Reactions guide
+- `src/config.js` — All gameplay constants, palette, and AI presets
+- `src/sim/` — `gameSim.js`, `steering.js`, `combat.js`, `ai.js`, `maps.js`
+- `src/input/pointerController.js` — Unified Mouse + Touch drag-chain input
+- `src/render/` — `canvasRenderer.js`, `particles.js`
+- `src/audio/synthAudio.js` — Procedural Web Audio SFX
 
-## How to Test Locally
+## Run Locally
 
-No build step or dependencies required — it is pure HTML, CSS, and JavaScript.
+Because the app uses native ES Modules, serve it with any static HTTP server:
 
-1. **Open directly**: Clone the repo and double-click `index.html` in your browser.
-2. **Or run a quick local server**:
-   ```bash
-   python3 -m http.server 8000
-   ```
-   Then visit `http://localhost:8000`.
-3. **Or enable GitHub Pages**: In your GitHub repo go to **Settings → Pages**, select **Deploy from a branch** (`main`, `/ (root)`), and GitHub will publish a live URL you can share and test anywhere.
+```bash
+python3 -m http.server 8000
+```
+
+Then open `http://localhost:8000` in Chrome or a mobile browser.
