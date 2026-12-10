@@ -4,219 +4,404 @@
     <meta charset="UTF-8" />
     <meta
       name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>Primal Color — Abstract Tower-Capture RTS</title>
+    <title>PRIMAL COLOR</title>
     <meta
       name="description"
-      content="Fast-paced abstract tower-capture strategy game. Command Red, Yellow, and Blue armies across Memphis geometric arenas."
+      content="Fast-paced luminous abstract tower-capture strategy. Command Red, Yellow, and Blue armies across geometric arenas."
     />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23000'/%3E%3Ccircle cx='32' cy='18' r='11' fill='%23FF2D2D'/%3E%3Ccircle cx='18' cy='44' r='11' fill='%23FFE600'/%3E%3Ccircle cx='46' cy='44' r='11' fill='%23007FFF'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23070912'/%3E%3Ccircle cx='32' cy='18' r='10' fill='%23FF3347'/%3E%3Cpolygon points='18,34 28,52 8,52' fill='%23FFD91A'/%3E%3Crect x='37' y='35' width='18' height='18' rx='4' fill='%231A8CFF'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700;800&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
     <div id="app" class="app-shell">
-      <!-- Top Minimal HUD (visible while playing or paused) -->
-      <header id="hud" class="hud hidden" aria-label="Match HUD">
-        <div class="hud-left">
-          <div class="hud-brand">
-            <span class="dot dot-red" aria-hidden="true"></span>
-            <span class="dot dot-yellow" aria-hidden="true"></span>
-            <span class="dot dot-blue" aria-hidden="true"></span>
-            <span id="hud-map-name" class="hud-map-name">Classic Hex</span>
+      <!-- True Full-Screen Edge-to-Edge Canvas (always 100vw x 100dvh) -->
+      <canvas id="game-canvas" aria-label="Primal Color Arena"></canvas>
+
+      <!-- Floating Transparent In-Game HUD (zero web navbar) -->
+      <div id="hud" class="hud-overlay hidden" aria-label="Match HUD">
+        <div class="hud-top-bar">
+          <!-- Top-Left: Arena + Clock + Momentum/Overdrive Bar -->
+          <div class="hud-top-left">
+            <div class="glass-pill hud-match-pill">
+              <span id="hud-faction-dot" class="faction-dot" aria-hidden="true"></span>
+              <span id="hud-map-name" class="hud-map-name">Classic Triad</span>
+              <span class="hud-divider" aria-hidden="true"></span>
+              <span id="hud-timer" class="hud-timer" aria-live="off">00:00</span>
+            </div>
+            <div id="momentum-wrap" class="momentum-wrap" title="Prism Momentum — fills on captures & upgrades">
+              <div class="momentum-track">
+                <div id="momentum-fill" class="momentum-fill" style="width: 0%"></div>
+              </div>
+              <span id="momentum-label" class="momentum-label">PRISM 0%</span>
+            </div>
           </div>
-          <span id="hud-timer" class="hud-timer" aria-live="off">00:00</span>
-        </div>
 
-        <div class="hud-center" aria-label="Faction Troop Balance">
-          <div id="balance-bar" class="balance-bar">
-            <div id="bar-red" class="bar-seg bar-red" style="width: 33.3%"></div>
-            <div id="bar-yellow" class="bar-seg bar-yellow" style="width: 33.3%"></div>
-            <div id="bar-blue" class="bar-seg bar-blue" style="width: 33.4%"></div>
+          <!-- Top-Center: Luminous 3-Color Territory Bar -->
+          <div class="hud-top-center" aria-label="Faction Troop Balance">
+            <div class="territory-pill">
+              <div id="balance-bar" class="balance-bar">
+                <div id="bar-red" class="bar-seg bar-red" style="width: 33.3%"></div>
+                <div id="bar-yellow" class="bar-seg bar-yellow" style="width: 33.3%"></div>
+                <div id="bar-blue" class="bar-seg bar-blue" style="width: 33.4%"></div>
+              </div>
+            </div>
+            <div class="balance-counts">
+              <span class="count-chip count-red" id="chip-red">
+                <i class="mini-dot dot-red"></i><strong id="count-red">14</strong>
+              </span>
+              <span class="count-chip count-yellow" id="chip-yellow">
+                <i class="mini-dot dot-yellow"></i><strong id="count-yellow">14</strong>
+              </span>
+              <span class="count-chip count-blue" id="chip-blue">
+                <i class="mini-dot dot-blue"></i><strong id="count-blue">14</strong>
+              </span>
+            </div>
           </div>
-          <div class="balance-counts">
-            <span class="count-chip count-red" id="count-red">12</span>
-            <span class="count-chip count-yellow" id="count-yellow">12</span>
-            <span class="count-chip count-blue" id="count-blue">12</span>
+
+          <!-- Top-Right: Unobtrusive Circular Glass Icon Controls -->
+          <div class="hud-top-right">
+            <button
+              id="btn-speed"
+              class="icon-glass-btn icon-speed-btn"
+              type="button"
+              title="Cycle game speed"
+              aria-label="Game speed"
+            >
+              1×
+            </button>
+            <button
+              id="btn-mute"
+              class="icon-glass-btn"
+              type="button"
+              title="Toggle sound (M)"
+              aria-label="Toggle sound"
+            >
+              <svg class="icon-svg icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+                <path
+                  d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <svg class="icon-svg icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" opacity="0.55" />
+                <path
+                  d="M16 9l5 6M21 9l-5 6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <button
+              id="btn-pause"
+              class="icon-glass-btn"
+              type="button"
+              title="Pause / Settings (Esc)"
+              aria-label="Pause"
+            >
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="6" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
+                <rect x="14" y="5" width="4" height="14" rx="1.4" fill="currentColor" />
+              </svg>
+            </button>
           </div>
         </div>
 
-        <div class="hud-actions">
-          <button
-            id="btn-speed"
-            class="hud-btn"
-            type="button"
-            title="Cycle game speed"
-            aria-label="Game speed"
-          >
-            1×
-          </button>
-          <button
-            id="btn-mute"
-            class="hud-btn"
-            type="button"
-            title="Toggle sound (M)"
-            aria-label="Toggle sound"
-          >
-            SFX
-          </button>
-          <button
-            id="btn-pause"
-            class="hud-btn hud-btn-strong"
-            type="button"
-            title="Pause / Settings (Esc)"
-            aria-label="Pause"
-          >
-            Menu
-          </button>
-        </div>
-      </header>
-
-      <!-- Main Canvas Stage -->
-      <main class="stage-wrap">
-        <canvas id="game-canvas" aria-label="Primal Color Arena"></canvas>
-
-        <!-- Unobtrusive first-wave control hint -->
-        <div id="control-hint" class="control-hint hidden" role="status">
-          Drag from your tower to attack or reinforce · Sweep through friendly towers to chain-attack
-        </div>
-
-        <!-- Subtle faction elimination toast -->
+        <!-- Subtle Event Toast (anchored below top-center territory bar, never collides with hint) -->
         <div id="event-toast" class="event-toast hidden" role="status" aria-live="polite"></div>
-      </main>
 
-      <!-- Start / Setup Overlay -->
+        <!-- Bottom-Center Micro-Dock: Send % + Rally Toggle + Select All + Auto-Dismiss Hint -->
+        <div class="hud-bottom-dock">
+          <div id="control-hint" class="control-hint hidden" role="status">
+            Drag or tap towers to launch · Double-tap glowing ▲ towers to upgrade
+          </div>
+          <div class="command-bar">
+            <div id="ratio-picker" class="ratio-group" role="radiogroup" aria-label="Wave size">
+              <button type="button" class="ratio-btn active" data-ratio="0.5" aria-checked="true">
+                50%
+              </button>
+              <button type="button" class="ratio-btn" data-ratio="0.75" aria-checked="false">
+                75%
+              </button>
+              <button type="button" class="ratio-btn" data-ratio="1" aria-checked="false">
+                100%
+              </button>
+            </div>
+            <span class="cmd-sep" aria-hidden="true"></span>
+            <button
+              id="btn-rally"
+              class="cmd-toggle-btn"
+              type="button"
+              title="Toggle Supply Line mode (Q) — or hold drag on target"
+              aria-pressed="false"
+            >
+              <svg class="cmd-svg" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="4.5" cy="14.5" r="2.5" fill="currentColor" />
+                <circle cx="15.5" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+                <path
+                  d="M6.8 12.6 Q10 8.5 13.2 7.2"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-dasharray="2.5 2.5"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span>RALLY</span>
+            </button>
+            <button
+              id="btn-select-all"
+              class="cmd-toggle-btn"
+              type="button"
+              title="Select all your towers (A)"
+            >
+              ALL
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real Video Game Title Screen Floating Over Live 3-Way AI Skirmish -->
       <section
         id="screen-start"
-        class="modal-backdrop"
+        class="title-screen"
         role="dialog"
-        aria-modal="true"
+        aria-modal="false"
         aria-labelledby="game-title"
       >
-        <div class="memphis-card start-card">
-          <div class="title-block">
-            <div class="tri-marks" aria-hidden="true">
-              <span class="mark-circle"></span>
-              <span class="mark-triangle"></span>
-              <span class="mark-square"></span>
-            </div>
-            <h1 id="game-title" class="game-title">PRIMAL COLOR</h1>
-            <p class="game-tagline">
-              Click-and-drag 50% waves · Chain towers · Outmaneuver two rival colors
-            </p>
+        <div class="title-hero">
+          <div class="prism-emblem" aria-hidden="true">
+            <svg viewBox="0 0 110 110" class="emblem-svg">
+              <defs>
+                <filter id="emblem-glow" x="-40%" y="-40%" width="180%" height="180%">
+                  <feGaussianBlur stdDeviation="3.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <circle
+                cx="55"
+                cy="55"
+                r="42"
+                fill="none"
+                stroke="rgba(255,255,255,0.16)"
+                stroke-width="1.5"
+                stroke-dasharray="6 8"
+                class="emblem-ring-outer"
+              />
+              <g class="emblem-orbit" filter="url(#emblem-glow)">
+                <circle cx="55" cy="21" r="10.5" fill="#FF3347" />
+                <polygon points="26,65 38,85 14,85" fill="#FFD91A" />
+                <rect x="74" y="66" width="19" height="19" rx="4.5" fill="#1A8CFF" />
+              </g>
+              <circle cx="55" cy="55" r="5" fill="#FFFFFF" opacity="0.9" />
+            </svg>
+          </div>
+          <h1 id="game-title" class="game-title">PRIMAL COLOR</h1>
+          <div class="tri-accent-bar" aria-hidden="true">
+            <span class="tri-seg tri-red"></span>
+            <span class="tri-seg tri-yellow"></span>
+            <span class="tri-seg tri-blue"></span>
+          </div>
+        </div>
+
+        <div class="title-dock">
+          <!-- Tactile Glowing Primary-Color Orbs -->
+          <div id="color-picker" class="orb-picker" role="radiogroup" aria-label="Choose faction color">
+            <button
+              type="button"
+              class="faction-orb orb-red active"
+              data-color="red"
+              role="radio"
+              aria-checked="true"
+              aria-label="Red Faction"
+              title="Command Red"
+            >
+              <span class="orb-ring"></span>
+              <span class="orb-core"></span>
+            </button>
+            <button
+              type="button"
+              class="faction-orb orb-yellow"
+              data-color="yellow"
+              role="radio"
+              aria-checked="false"
+              aria-label="Yellow Faction"
+              title="Command Yellow"
+            >
+              <span class="orb-ring"></span>
+              <span class="orb-core"></span>
+            </button>
+            <button
+              type="button"
+              class="faction-orb orb-blue"
+              data-color="blue"
+              role="radio"
+              aria-checked="false"
+              aria-label="Blue Faction"
+              title="Command Blue"
+            >
+              <span class="orb-ring"></span>
+              <span class="orb-core"></span>
+            </button>
           </div>
 
-          <div class="setup-section">
-            <div class="section-label">1. Choose Your Color</div>
-            <div id="color-picker" class="color-picker" role="radiogroup" aria-label="Player color">
-              <button
-                type="button"
-                class="color-btn color-btn-red active"
-                data-color="red"
-                aria-checked="true"
-                role="radio"
-              >
-                <span class="swatch"></span>
-                <span>Red</span>
-              </button>
-              <button
-                type="button"
-                class="color-btn color-btn-yellow"
-                data-color="yellow"
-                aria-checked="false"
-                role="radio"
-              >
-                <span class="swatch"></span>
-                <span>Yellow</span>
-              </button>
-              <button
-                type="button"
-                class="color-btn color-btn-blue"
-                data-color="blue"
-                aria-checked="false"
-                role="radio"
-              >
-                <span class="swatch"></span>
-                <span>Blue</span>
-              </button>
+          <!-- Sleek Horizontal Snap-Scroll 6-Arena Carousel -->
+          <div class="arena-carousel-wrap">
+            <div id="map-picker" class="arena-carousel" role="radiogroup" aria-label="Select Arena">
+              <!-- Populated dynamically with widescreen geometric mini-map SVGs & saved stars -->
             </div>
           </div>
 
-          <div class="setup-section">
-            <div class="section-label">2. Select Arena</div>
-            <div id="map-picker" class="map-picker" role="radiogroup" aria-label="Map selection">
-              <!-- Populated dynamically with geometric mini-map SVGs -->
-            </div>
-          </div>
-
-          <div class="setup-section">
-            <div class="section-label">3. AI Difficulty (Fair Economy)</div>
+          <!-- Unified Action Bar: Difficulty Chips + Kinetic PLAY CTA + Utility Icons -->
+          <div class="title-action-row">
             <div
               id="difficulty-picker"
-              class="seg-picker"
+              class="diff-pills"
               role="radiogroup"
               aria-label="Difficulty"
             >
-              <button type="button" class="seg-btn" data-difficulty="easy" role="radio" aria-checked="false">
+              <button type="button" class="diff-chip" data-difficulty="easy" role="radio" aria-checked="false">
                 Easy
               </button>
-              <button type="button" class="seg-btn active" data-difficulty="normal" role="radio" aria-checked="true">
+              <button
+                type="button"
+                class="diff-chip active"
+                data-difficulty="normal"
+                role="radio"
+                aria-checked="true"
+              >
                 Normal
               </button>
-              <button type="button" class="seg-btn" data-difficulty="hard" role="radio" aria-checked="false">
+              <button type="button" class="diff-chip" data-difficulty="hard" role="radio" aria-checked="false">
                 Hard
               </button>
             </div>
-          </div>
 
-          <div class="start-footer">
-            <button id="btn-play" class="primary-cta" type="button">
-              START MATCH
+            <button id="btn-play" class="play-cta" type="button">
+              <span class="play-sheen" aria-hidden="true"></span>
+              <svg class="play-tri" viewBox="0 0 20 20" aria-hidden="true">
+                <polygon points="5,3 17,10 5,17" fill="currentColor" />
+              </svg>
+              <span>PLAY</span>
             </button>
-            <button id="btn-start-settings" class="secondary-btn" type="button">
-              Settings
-            </button>
+
+            <div class="title-util-btns">
+              <button
+                id="btn-title-mute"
+                class="icon-glass-btn"
+                type="button"
+                title="Toggle sound"
+                aria-label="Toggle sound"
+              >
+                <svg class="icon-svg icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+                  <path
+                    d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                <svg class="icon-svg icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" opacity="0.55" />
+                  <path
+                    d="M16 9l5 6M21 9l-5 6"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </button>
+              <button
+                id="btn-start-settings"
+                class="icon-glass-btn"
+                type="button"
+                title="Settings & Guide"
+                aria-label="Settings and Guide"
+              >
+                <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M4 7h16M4 12h16M4 17h16"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    opacity="0.55"
+                  />
+                  <circle cx="9" cy="7" r="2.6" fill="currentColor" />
+                  <circle cx="15" cy="12" r="2.6" fill="currentColor" />
+                  <circle cx="10" cy="17" r="2.6" fill="currentColor" />
+                </svg>
+              </button>
+            </div>
           </div>
         </div>
       </section>
 
-      <!-- Pause / Settings Modal -->
+      <!-- Frosted Glass Pause / Settings & Field Guide Modal -->
       <section
         id="screen-settings"
-        class="modal-backdrop hidden"
+        class="glass-backdrop hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
       >
-        <div class="memphis-card compact-card">
+        <div class="glass-modal">
           <div class="modal-header">
             <h2 id="settings-title">SETTINGS</h2>
-            <button id="btn-close-settings" class="icon-close" type="button" aria-label="Close settings">
-              ✕
+            <button id="btn-close-settings" class="icon-glass-btn icon-close-btn" type="button" aria-label="Close">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M6 6l12 12M18 6L6 18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                />
+              </svg>
             </button>
           </div>
 
           <div class="settings-list">
             <label class="setting-row" for="slider-volume">
-              <span>Sound Volume</span>
+              <span>Master Audio</span>
               <div class="slider-wrap">
-                <input id="slider-volume" type="range" min="0" max="100" value="45" />
-                <span id="label-volume" class="slider-val">45%</span>
+                <input id="slider-volume" type="range" min="0" max="100" value="50" />
+                <span id="label-volume" class="slider-val">50%</span>
               </div>
             </label>
 
             <div class="setting-row">
-              <span>Game Speed</span>
+              <span>Ambient Pulse</span>
+              <button id="btn-music-toggle" class="toggle-pill active" type="button" aria-pressed="true">
+                ON
+              </button>
+            </div>
+
+            <div class="setting-row">
+              <span>Match Speed</span>
               <div id="speed-picker" class="mini-seg">
                 <button type="button" class="mini-seg-btn active" data-speed="1">1×</button>
                 <button type="button" class="mini-seg-btn" data-speed="1.5">1.5×</button>
@@ -224,35 +409,60 @@
               </div>
             </div>
 
-            <div class="rules-summary">
-              <div class="rules-title">Quick Rules</div>
-              <ul>
-                <li><strong>Drag &amp; release</strong> sends 50% of a tower's troops.</li>
-                <li><strong>Chain-drag</strong> across multiple friendly towers for a joint wave.</li>
-                <li><strong>Tower Defense:</strong> Every 5th hit on a defending tower is shielded (+20%).</li>
-                <li><strong>Soft Cap:</strong> Auto-spawn pauses at 50; reinforcements can overflow.</li>
-              </ul>
+            <div class="guide-box">
+              <div class="guide-grid">
+                <div class="guide-item">
+                  <span class="shape-ico shape-circle"></span>
+                  <div><strong>Forge</strong> · Balanced growth</div>
+                </div>
+                <div class="guide-item">
+                  <span class="shape-ico shape-tri"></span>
+                  <div><strong>Prism</strong> · Fast + laser zapper</div>
+                </div>
+                <div class="guide-item">
+                  <span class="shape-ico shape-sq"></span>
+                  <div><strong>Bastion</strong> · High cap + shield</div>
+                </div>
+              </div>
+              <div class="zone-legend">
+                <span class="z-pill z-orange">Orange · +Speed</span>
+                <span class="z-pill z-green">Green · +Shield</span>
+                <span class="z-pill z-purple">Purple · Siphon</span>
+              </div>
+              <p class="guide-controls">
+                Drag or tap towers to send · Double-tap glowing <strong>▲</strong> towers to upgrade ·
+                Hold on target or press <strong>Q</strong> for Supply Lines · Keys <strong>1/2/3</strong> wave %,
+                <strong>A</strong> select all.
+              </p>
             </div>
           </div>
 
           <div class="modal-actions">
-            <button id="btn-resume" class="primary-cta hidden" type="button">RESUME</button>
-            <button id="btn-restart-match" class="secondary-btn hidden" type="button">Restart</button>
-            <button id="btn-back-setup" class="secondary-btn hidden" type="button">Change Setup</button>
+            <button id="btn-resume" class="play-cta modal-primary hidden" type="button">RESUME</button>
+            <button id="btn-restart-match" class="glass-btn hidden" type="button">Restart</button>
+            <button id="btn-back-setup" class="glass-btn hidden" type="button">Arenas</button>
           </div>
         </div>
       </section>
 
-      <!-- Victory / Defeat Modal -->
+      <!-- Frosted Glass Victory / Defeat Celebration Overlay -->
       <section
         id="screen-gameover"
-        class="modal-backdrop hidden"
+        class="glass-backdrop hidden"
         role="dialog"
         aria-modal="true"
         aria-labelledby="gameover-title"
       >
-        <div class="memphis-card compact-card gameover-card">
-          <div id="gameover-badge" class="gameover-badge">VICTORY</div>
+        <div class="glass-modal gameover-modal">
+          <div class="gameover-top">
+            <div id="gameover-badge" class="gameover-badge">VICTORY</div>
+            <div id="gameover-newbest" class="newbest-badge hidden">NEW BEST</div>
+          </div>
+          <div id="gameover-stars" class="gameover-stars" aria-label="Star rating">
+            <span class="star">★</span>
+            <span class="star">★</span>
+            <span class="star">★</span>
+          </div>
           <h2 id="gameover-title" class="gameover-title">ARENA CONQUERED</h2>
           <p id="gameover-sub" class="gameover-sub">
             All rival towers and troops eliminated.
@@ -261,23 +471,31 @@
           <div class="stats-grid">
             <div class="stat-box">
               <span class="stat-label">Time</span>
-              <strong id="stat-time" class="stat-val">02:14</strong>
+              <strong id="stat-time" class="stat-val">01:42</strong>
             </div>
             <div class="stat-box">
               <span class="stat-label">Captures</span>
-              <strong id="stat-captures" class="stat-val">7</strong>
+              <strong id="stat-captures" class="stat-val">8</strong>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Upgrades</span>
+              <strong id="stat-upgrades" class="stat-val">4</strong>
             </div>
             <div class="stat-box">
               <span class="stat-label">Clashes</span>
-              <strong id="stat-clashes" class="stat-val">182</strong>
+              <strong id="stat-clashes" class="stat-val">210</strong>
             </div>
           </div>
 
           <div id="cpu-reveal" class="cpu-reveal"></div>
 
           <div class="modal-actions">
-            <button id="btn-rematch" class="primary-cta" type="button">REMATCH</button>
-            <button id="btn-gameover-setup" class="secondary-btn" type="button">Change Setup</button>
+            <button id="btn-next-arena" class="play-cta modal-primary hidden" type="button">
+              <span class="play-sheen" aria-hidden="true"></span>
+              <span>NEXT ARENA</span>
+            </button>
+            <button id="btn-rematch" class="play-cta modal-primary" type="button">REMATCH</button>
+            <button id="btn-gameover-setup" class="glass-btn" type="button">Arenas</button>
           </div>
         </div>
       </section>

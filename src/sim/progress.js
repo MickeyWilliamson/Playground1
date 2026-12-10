@@ -1,0 +1,159 @@
+/**
+ * Primal Color 2.0 — Local Progression & Star Rating Persistence
+ * Safe in both browser (localStorage) and headless Node.js environments.
+ */
+
+export const PROGRESS_STORAGE_KEY = 'primal_color_progress_v2';
+
+function createEmptyProgress() {
+  return {
+    version: 2,
+    maps: {},
+    totals: {
+      matches: 0,
+      wins: 0,
+      captures: 0,
+      upgrades: 0,
+      overdrives: 0,
+    },
+  };
+}
+
+function getStorage() {
+  try {
+    if (typeof globalThis !== 'undefined' && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch {
+    // Storage access blocked (private browsing / sandbox)
+  }
+  return null;
+}
+
+export function loadProgress() {
+  const storage = getStorage();
+  if (!storage) return createEmptyProgress();
+  try {
+    const raw = storage.getItem(PROGRESS_STORAGE_KEY);
+    if (!raw) return createEmptyProgress();
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return createEmptyProgress();
+    return {
+      version: 2,
+      maps: parsed.maps && typeof parsed.maps === 'object' ? parsed.maps : {},
+      totals: {
+        matches: Number(parsed.totals?.matches) || 0,
+        wins: Number(parsed.totals?.wins) || 0,
+        captures: Number(parsed.totals?.captures) || 0,
+        upgrades: Number(parsed.totals?.upgrades) || 0,
+        overdrives: Number(parsed.totals?.overdrives) || 0,
+      },
+    };
+  } catch {
+    return createEmptyProgress();
+  }
+}
+
+function saveProgress(progress) {
+  const storage = getStorage();
+  if (!storage) return;
+  try {
+    storage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Quota exceeded or disabled
+  }
+}
+
+export function getMapBest(progress, mapId) {
+  const entry = progress?.maps?.[mapId];
+  if (!entry) {
+    return { stars: 0, bestTimeSec: null, wins: 0 };
+  }
+  return {
+    stars: Number(entry.bestStars) || 0,
+    bestTimeSec: typeof entry.bestTimeSec === 'number' ? entry.bestTimeSec : null,
+    wins: Number(entry.wins) || 0,
+  };
+}
+
+/**
+ * Records a completed match result into localStorage and returns summary flags.
+ */
+export function recordMatchResult({
+  mapId,
+  difficulty = 'normal',
+  victory = false,
+  stars = 0,
+  elapsedSec = 0,
+  captures = 0,
+  upgrades = 0,
+  overdrives = 0,
+} = {}) {
+  const progress = loadProgress();
+  const safeStars = victory ? Math.max(1, Math.min(3, Math.round(stars || 1))) : 0;
+  const safeElapsed = Math.max(0, Number(elapsedSec) || 0);
+
+  progress.totals.matches += 1;
+  progress.totals.captures += Math.max(0, Number(captures) || 0);
+  progress.totals.upgrades += Math.max(0, Number(upgrades) || 0);
+  progress.totals.overdrives += Math.max(0, Number(overdrives) || 0);
+
+  let isNewBest = false;
+  let bestTime = null;
+
+  if (mapId) {
+    if (!progress.maps[mapId]) {
+      progress.maps[mapId] = {
+        bestStars: 0,
+        bestTimeSec: null,
+        wins: 0,
+        difficulties: {},
+      };
+    }
+    const mapRec = progress.maps[mapId];
+    if (!mapRec.difficulties || typeof mapRec.difficulties !== 'object') {
+      mapRec.difficulties = {};
+    }
+    if (!mapRec.difficulties[difficulty]) {
+      mapRec.difficulties[difficulty] = {
+        stars: 0,
+        bestTimeSec: null,
+        wins: 0,
+      };
+    }
+    const diffRec = mapRec.difficulties[difficulty];
+
+    if (victory) {
+      progress.totals.wins += 1;
+      mapRec.wins = (Number(mapRec.wins) || 0) + 1;
+      diffRec.wins = (Number(diffRec.wins) || 0) + 1;
+
+      if (safeStars > (Number(mapRec.bestStars) || 0)) {
+        mapRec.bestStars = safeStars;
+        isNewBest = true;
+      }
+      if (safeStars > (Number(diffRec.stars) || 0)) {
+        diffRec.stars = safeStars;
+      }
+
+      if (mapRec.bestTimeSec === null || safeElapsed < mapRec.bestTimeSec) {
+        mapRec.bestTimeSec = Number(safeElapsed.toFixed(1));
+        isNewBest = true;
+      }
+      if (diffRec.bestTimeSec === null || safeElapsed < diffRec.bestTimeSec) {
+        diffRec.bestTimeSec = Number(safeElapsed.toFixed(1));
+      }
+    }
+
+    bestTime = mapRec.bestTimeSec;
+  }
+
+  saveProgress(progress);
+
+  return {
+    isNewBest,
+    bestTime,
+    stars: safeStars,
+    progress,
+  };
+}

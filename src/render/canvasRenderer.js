@@ -1,194 +1,437 @@
 /**
- * Primal Color — Memphis Geometric HTML5 Canvas Renderer
+ * Primal Color 2.0 — Luminous Obsidian & Neo-Memphis 9-Layer Canvas Renderer
  *
- * Maps a centered 1000x1000 logical square arena smoothly to any desktop
- * landscape or mobile portrait viewport with crisp HiDPI scaling.
+ * - 100% full-viewport edge-to-edge canvas (zero boxed cage, zero black sidebars)
+ * - Adaptive 1600x960 widescreen camera + clean 90-deg mobile portrait rotation
+ * - Pre-baked 128x128 additive glow sprite cache (zero ctx.shadowBlur in entity loops)
+ * - Sculpted Circle/Triangle/Square tower archetypes with Tier 1/2/3 geometric evolution
+ * - Tapered 5-point troop comet trails, Prism zap beams, Resonance Zones & Supply Lines
+ * - Per-tower spring squash-and-stretch recoil & trauma-squared micro screen-shake
  */
 
-import { COLORS, SIM_CONFIG, getMixColor } from '../config.js';
+import { COLORS, FACTION_COLORS, SIM_CONFIG, getMixColor } from '../config.js';
 
-// Subtle deterministic Memphis geometric motifs sprinkled at very low opacity on #000000
-const MEMPHIS_DECOR = [
-  { type: 'tri', x: 112, y: 120, s: 14, rot: 0.35, color: COLORS.red },
-  { type: 'zigzag', x: 850, y: 112, s: 18, rot: -0.2, color: COLORS.yellow },
-  { type: 'ring', x: 888, y: 865, s: 13, rot: 0, color: COLORS.blue },
-  { type: 'cross', x: 108, y: 880, s: 12, rot: 0.4, color: COLORS.yellow },
-  { type: 'dots', x: 500, y: 74, s: 6, rot: 0, color: COLORS.white },
-  { type: 'dots', x: 500, y: 932, s: 6, rot: 0, color: COLORS.white },
-  { type: 'tri', x: 922, y: 496, s: 11, rot: 1.1, color: COLORS.orange },
-  { type: 'ring', x: 78, y: 506, s: 11, rot: 0, color: COLORS.green },
-  { type: 'zigzag', x: 164, y: 486, s: 13, rot: 0.5, color: COLORS.purple },
-  { type: 'cross', x: 836, y: 520, s: 10, rot: -0.3, color: COLORS.white },
+const FALLBACK_RAMPS = {
+  red: { core: '#FF3347', hi: '#FF8A95', deep: '#9E0B22', glow: 'rgba(255, 51, 71, 0.44)' },
+  yellow: { core: '#FFD91A', hi: '#FFF5A8', deep: '#A67C00', glow: 'rgba(255, 217, 26, 0.40)' },
+  blue: { core: '#1A8CFF', hi: '#8FD1FF', deep: '#00429E', glow: 'rgba(26, 140, 255, 0.44)' },
+  neutral: { core: '#6E788C', hi: '#A6B1C7', deep: '#2B3140', glow: 'rgba(150, 166, 196, 0.28)' },
+  orange: { core: '#FF8A00', hi: '#FFB84D', deep: '#9E4C00', glow: 'rgba(255, 138, 0, 0.42)' },
+  green: { core: '#22E57A', hi: '#7DFFBA', deep: '#0E7A3D', glow: 'rgba(34, 229, 122, 0.42)' },
+  purple: { core: '#C83DFF', hi: '#E899FF', deep: '#6A149E', glow: 'rgba(200, 61, 255, 0.42)' },
+  white: { core: '#FFFFFF', hi: '#FFFFFF', deep: '#B8C4E0', glow: 'rgba(255, 255, 255, 0.45)' },
+};
+
+const ZONE_META = {
+  orange: { title: 'SOLAR SURGE', sub: '+45% SPEED' },
+  green: { title: 'VERDANT WARD', sub: '+33% SHIELD' },
+  purple: { title: 'VOID VORTEX', sub: 'SIPHON' },
+};
+
+// Deterministic ambient kinetic Memphis motifs distributed across extended widescreen space
+const MEMPHIS_MOTIFS = [
+  { type: 'tri', nx: 0.08, ny: 0.14, s: 18, rot: 0.3, speed: 0.16, depth: 0.35, color: 'red' },
+  { type: 'arc', nx: 0.88, ny: 0.12, s: 26, rot: -0.4, speed: -0.12, depth: 0.35, color: 'yellow' },
+  { type: 'ring', nx: 0.92, ny: 0.84, s: 19, rot: 0.1, speed: 0.18, depth: 0.65, color: 'blue' },
+  { type: 'cross', nx: 0.09, ny: 0.86, s: 15, rot: 0.5, speed: -0.14, depth: 0.65, color: 'yellow' },
+  { type: 'pill', nx: 0.24, ny: 0.09, s: 24, rot: -0.5, speed: 0.09, depth: 0.35, color: 'blue' },
+  { type: 'dots', nx: 0.74, ny: 0.91, s: 7, rot: 0.0, speed: 0.05, depth: 0.35, color: 'white' },
+  { type: 'tri', nx: 0.94, ny: 0.48, s: 16, rot: 1.1, speed: 0.2, depth: 0.7, color: 'orange' },
+  { type: 'ring', nx: 0.05, ny: 0.52, s: 16, rot: 0.0, speed: -0.15, depth: 0.7, color: 'green' },
+  { type: 'pill', nx: 0.18, ny: 0.72, s: 20, rot: 0.6, speed: -0.11, depth: 0.35, color: 'purple' },
+  { type: 'arc', nx: 0.82, ny: 0.68, s: 22, rot: 1.4, speed: 0.14, depth: 0.65, color: 'red' },
+  { type: 'cross', nx: 0.52, ny: 0.07, s: 13, rot: 0.25, speed: 0.13, depth: 0.35, color: 'white' },
+  { type: 'dots', nx: 0.48, ny: 0.93, s: 7, rot: 0.2, speed: -0.07, depth: 0.35, color: 'white' },
+  { type: 'tri', nx: 0.32, ny: 0.28, s: 12, rot: -0.7, speed: 0.15, depth: 0.35, color: 'purple' },
+  { type: 'ring', nx: 0.68, ny: 0.26, s: 13, rot: 0.0, speed: -0.1, depth: 0.35, color: 'orange' },
+  { type: 'pill', nx: 0.64, ny: 0.76, s: 18, rot: -0.35, speed: 0.12, depth: 0.35, color: 'green' },
 ];
+
+function getRamp(key) {
+  return (FACTION_COLORS && FACTION_COLORS[key]) || FALLBACK_RAMPS[key] || FALLBACK_RAMPS.neutral;
+}
 
 export class CanvasRenderer {
   constructor(canvas, particles) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
+    this.ctx = canvas.getContext('2d', { alpha: false });
     this.particles = particles;
 
     this.width = 1;
     this.height = 1;
     this.dpr = 1;
-    this.scale = 1;
-    this.offsetX = 0;
-    this.offsetY = 0;
-    this.time = 0;
+    this.arenaWidth = SIM_CONFIG.arenaWidth || 1600;
+    this.arenaHeight = SIM_CONFIG.arenaHeight || 960;
 
+    this.mode = 'start'; // 'start' | 'playing' | 'gameover'
+    this.isPortrait = false;
+    this.cameraRot = 0;
+    this.scale = 1;
+    this.camScreenX = 0;
+    this.camScreenY = 0;
+
+    this.time = 0;
+    this.shakeTrauma = 0;
+    this.cursorNormX = 0;
+    this.cursorNormY = 0;
+    this.smoothCursorX = 0;
+    this.smoothCursorY = 0;
+
+    // Lightweight per-entity render state
+    this.troopTrails = new Map(); // troopId -> { pts: Float32Array(10), count: number, frame: number }
+    this.towerSprings = new Map(); // towerId -> { sx, sy, vx, vy, lastFlash }
+    this.frameCounter = 0;
+
+    // Smooth faction ambient nebula weights
+    this.nebulaWeights = { red: 0.33, yellow: 0.33, blue: 0.34 };
+
+    this.glowSprites = this._buildGlowSprites();
     this.resize();
+  }
+
+  _buildGlowSprites() {
+    const keys = ['red', 'yellow', 'blue', 'neutral', 'orange', 'green', 'purple', 'white'];
+    const map = {};
+    const size = 128;
+    const half = size * 0.5;
+
+    for (const key of keys) {
+      const off = document.createElement('canvas');
+      off.width = size;
+      off.height = size;
+      const octx = off.getContext('2d');
+      const ramp = getRamp(key);
+      const grad = octx.createRadialGradient(half, half, 0, half, half, half);
+      grad.addColorStop(0.0, ramp.hi);
+      grad.addColorStop(0.22, ramp.core);
+      grad.addColorStop(0.55, ramp.glow);
+      grad.addColorStop(1.0, 'rgba(0, 0, 0, 0)');
+      octx.fillStyle = grad;
+      octx.fillRect(0, 0, size, size);
+      map[key] = off;
+    }
+    return map;
+  }
+
+  _drawGlow(ctx, colorKey, x, y, radius, alpha = 0.25) {
+    const sprite = this.glowSprites[colorKey] || this.glowSprites.white;
+    if (!sprite || alpha <= 0.004) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = alpha;
+    ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+    ctx.restore();
+  }
+
+  setMode(mode) {
+    if (this.mode !== mode) {
+      this.mode = mode;
+      this._updateCamera();
+    }
+  }
+
+  setCursorScreen(clientX, clientY) {
+    if (this.width <= 1 || this.height <= 1) return;
+    this.cursorNormX = Math.max(-1, Math.min(1, (clientX / this.width) * 2 - 1));
+    this.cursorNormY = Math.max(-1, Math.min(1, (clientY / this.height) * 2 - 1));
+  }
+
+  addShake(trauma) {
+    this.shakeTrauma = Math.min(1.0, this.shakeTrauma + trauma);
+  }
+
+  clearTransientVisuals() {
+    this.troopTrails.clear();
+    this.towerSprings.clear();
+    this.shakeTrauma = 0;
   }
 
   resize() {
     const rect = this.canvas.getBoundingClientRect();
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
-    this.width = Math.max(1, rect.width);
-    this.height = Math.max(1, rect.height);
+    this.width = Math.max(1, rect.width || window.innerWidth);
+    this.height = Math.max(1, rect.height || window.innerHeight);
 
     this.canvas.width = Math.round(this.width * this.dpr);
     this.canvas.height = Math.round(this.height * this.dpr);
-
-    // Reserve minimal breathing margin around the square arena
-    const pad = Math.min(this.width, this.height) < 540 ? 8 : 18;
-    const availW = Math.max(100, this.width - pad * 2);
-    const availH = Math.max(100, this.height - pad * 2);
-    const arenaPx = Math.min(availW, availH);
-
-    this.scale = arenaPx / SIM_CONFIG.arenaSize;
-    this.offsetX = (this.width - arenaPx) * 0.5;
-    this.offsetY = (this.height - arenaPx) * 0.5;
+    this._updateCamera();
   }
 
-  screenToArena(clientX, clientY) {
-    const rect = this.canvas.getBoundingClientRect();
-    const sx = clientX - rect.left;
-    const sy = clientY - rect.top;
+  _updateCamera() {
+    const aspect = this.width / Math.max(1, this.height);
+    this.isPortrait = aspect < 0.85;
+    this.cameraRot = this.isPortrait ? -Math.PI * 0.5 : 0;
+
+    const isCompact = this.width < 640 || this.height < 560;
+    const isPlaying = this.mode === 'playing';
+
+    const safeTop = isPlaying ? (isCompact ? 68 : 48) : 10;
+    const safeBottom = isPlaying ? (isCompact ? 62 : 48) : 10;
+    const safeSide = isCompact ? 8 : 12;
+
+    const availW = Math.max(120, this.width - safeSide * 2);
+    const availH = Math.max(120, this.height - safeTop - safeBottom);
+
+    const effW = this.isPortrait ? this.arenaHeight : this.arenaWidth;
+    const effH = this.isPortrait ? this.arenaWidth : this.arenaHeight;
+
+    this.scale = Math.min(availW / effW, availH / effH);
+    this.camScreenX = safeSide + availW * 0.5;
+    this.camScreenY = safeTop + availH * 0.5;
+  }
+
+  worldToScreen(wx, wy) {
+    const dx = (wx - this.arenaWidth * 0.5) * this.scale;
+    const dy = (wy - this.arenaHeight * 0.5) * this.scale;
+    const c = Math.cos(this.cameraRot);
+    const s = Math.sin(this.cameraRot);
     return {
-      x: (sx - this.offsetX) / this.scale,
-      y: (sy - this.offsetY) / this.scale,
+      x: this.camScreenX + dx * c - dy * s,
+      y: this.camScreenY + dx * s + dy * c,
     };
   }
 
-  render(sim, dragState, dt) {
-    this.time += dt;
+  /**
+   * Exact inverse of camera transform (intentionally strips screen-shake so clicks never drift).
+   */
+  screenToArena(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left - this.camScreenX;
+    const sy = clientY - rect.top - this.camScreenY;
+    const c = Math.cos(-this.cameraRot);
+    const s = Math.sin(-this.cameraRot);
+    const rx = sx * c - sy * s;
+    const ry = sx * s + sy * c;
+    return {
+      x: this.arenaWidth * 0.5 + rx / this.scale,
+      y: this.arenaHeight * 0.5 + ry / this.scale,
+    };
+  }
+
+  /**
+   * Unit vector in logical arena coordinates that points straight UP on screen.
+   */
+  getScreenUpVector() {
+    return {
+      x: -Math.sin(this.cameraRot),
+      y: -Math.cos(this.cameraRot),
+    };
+  }
+
+  render(sim, inputState, dt) {
+    const safeDt = Math.min(0.05, Math.max(0, dt || 0.016));
+    this.time += safeDt;
+    this.frameCounter++;
+
+    if (sim && sim.arenaWidth && sim.arenaHeight) {
+      if (sim.arenaWidth !== this.arenaWidth || sim.arenaHeight !== this.arenaHeight) {
+        this.arenaWidth = sim.arenaWidth;
+        this.arenaHeight = sim.arenaHeight;
+        this._updateCamera();
+      }
+    }
+
+    // Smooth cursor parallax
+    const pLerp = Math.min(1, safeDt * 6);
+    this.smoothCursorX += (this.cursorNormX - this.smoothCursorX) * pLerp;
+    this.smoothCursorY += (this.cursorNormY - this.smoothCursorY) * pLerp;
+
+    // Decay trauma-squared micro screen-shake (capped at 10px)
+    let shakeX = 0;
+    let shakeY = 0;
+    if (this.shakeTrauma > 0.001) {
+      const mag = this.shakeTrauma * this.shakeTrauma * 10;
+      shakeX = (Math.sin(this.time * 67.3) * 0.6 + (Math.random() - 0.5) * 0.8) * mag;
+      shakeY = (Math.cos(this.time * 59.1) * 0.6 + (Math.random() - 0.5) * 0.8) * mag;
+      this.shakeTrauma = Math.max(0, this.shakeTrauma - safeDt * 2.4);
+    }
+
+    // Smooth ambient faction weights
+    if (sim && typeof sim.getFactionSummary === 'function') {
+      const sum = sim.getFactionSummary();
+      const total = Math.max(1, sum.red.troops + sum.yellow.troops + sum.blue.troops);
+      const wLerp = Math.min(1, safeDt * 2.2);
+      this.nebulaWeights.red += (sum.red.troops / total - this.nebulaWeights.red) * wLerp;
+      this.nebulaWeights.yellow += (sum.yellow.troops / total - this.nebulaWeights.yellow) * wLerp;
+      this.nebulaWeights.blue += (sum.blue.troops / total - this.nebulaWeights.blue) * wLerp;
+    }
+
     const ctx = this.ctx;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // 1. Pure black Memphis canvas background
-    ctx.fillStyle = COLORS.black;
-    ctx.fillRect(0, 0, this.width, this.height);
+    // LAYER 0 — Full-Bleed Atmospheric Obsidian Field + Ambient Faction Nebulas + Dot Matrix
+    this._drawLayer0Backdrop(ctx, sim);
 
-    // Enter 1000x1000 logical arena coordinate space
-    ctx.translate(this.offsetX, this.offsetY);
+    // LAYER 1 — Parallax Kinetic Memphis Geometric Motifs (Full-Viewport Bleed)
+    this._drawLayer1MemphisParallax(ctx);
+
+    // Enter World Coordinate Space (Adaptive Widescreen / 90-deg Portrait + Shake)
+    ctx.save();
+    ctx.translate(this.camScreenX + shakeX, this.camScreenY + shakeY);
+    if (this.cameraRot) ctx.rotate(this.cameraRot);
     ctx.scale(this.scale, this.scale);
-
-    // 2. Subtle arena frame & Memphis background accents
-    this._drawArenaBackdrop(ctx);
+    ctx.translate(-this.arenaWidth * 0.5, -this.arenaHeight * 0.5);
 
     if (sim) {
-      // 3. Gray Memphis obstacles (Map 3)
-      this._drawObstacles(ctx, sim.obstacles);
+      // LAYER 2 — Soft Territory Light Fields, Floor Paint Splashes & Active Resonance Zones
+      this._drawLayer2TerritoryAndZones(ctx, sim);
 
-      // 4. Drag preview vectors (behind towers/troops so silhouettes stay sharp)
-      if (dragState && dragState.isDragging) {
-        this._drawDragVectors(ctx, sim, dragState);
-      }
+      // LAYER 3 — Sculpted Monolith Obstacles
+      this._drawLayer3Obstacles(ctx, sim.obstacles);
 
-      // 5. Towers (orbit guide rings, solid cores, live capture blend, shield flash, troop counts)
-      this._drawTowers(ctx, sim, dragState);
+      // LAYER 4 — Persistent Supply/Rally Lines & Interactive Command Vectors
+      this._drawLayer4RoutesAndVectors(ctx, sim, inputState);
 
-      // 6. Troops (orbiting & transit circles)
-      this._drawTroops(ctx, sim.troops);
+      // LAYER 5 — Sculpted Multi-Layered Geometric Towers (Archetypes + Tier 1/2/3 + Juice)
+      this._drawLayer5Towers(ctx, sim, inputState, safeDt);
 
-      // 7. Particles & shockwaves on top
+      // LAYER 6 — Expressive Troops with Tapered Comet Trails & Prism Laser Beams
+      this._drawLayer6TroopsAndBeams(ctx, sim);
+
+      // LAYER 7 — Particles, Velocity Sparks & Shockwaves
       this.particles.render(ctx);
 
-      // 8. Floating launch-count preview badge on top of everything
-      if (dragState && dragState.isDragging && !dragState.isCancel && dragState.targetTower) {
-        this._drawLaunchBadge(ctx, sim, dragState);
+      // LAYER 8 — Upright Battle Callouts, Launch Preview Badge & Floating Upgrade Pill
+      this._drawLayer8WorldUI(ctx, sim, inputState);
+    }
+
+    ctx.restore();
+
+    // Subtle full-screen Overdrive chromatic edge pulse when player is in Overdrive
+    if (sim && sim.momentum && sim.playerFaction) {
+      const pm = sim.momentum[sim.playerFaction];
+      if (pm && pm.overdriveLeft > 0) {
+        this._drawOverdriveVignette(ctx, sim.playerFaction, pm.overdriveLeft);
       }
     }
 
     ctx.restore();
   }
 
-  _drawArenaBackdrop(ctx) {
-    const S = SIM_CONFIG.arenaSize;
+  /* =========================================================================
+     LAYER 0 — FULL-BLEED OBSIDIAN FIELD & AMBIENT FACTION WASH
+     ========================================================================= */
+  _drawLayer0Backdrop(ctx, sim) {
+    const w = this.width;
+    const h = this.height;
+    const cx = w * 0.5;
+    const cy = h * 0.5;
+    const maxR = Math.hypot(w, h) * 0.65;
 
-    // Subtle geometric boundary frame (clean Memphis hairline corners)
-    ctx.save();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.11)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(14, 14, S - 28, S - 28);
+    // Deep midnight obsidian radial gradient
+    const bg = ctx.createRadialGradient(cx, cy, maxR * 0.08, cx, cy, maxR);
+    bg.addColorStop(0, '#0C1020');
+    bg.addColorStop(0.58, '#070912');
+    bg.addColorStop(1, '#030408');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
 
-    // Crisp corner brackets
-    const b = 26;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-    ctx.lineWidth = 3;
-    const corners = [
-      [14, 14, 1, 1],
-      [S - 14, 14, -1, 1],
-      [14, S - 14, 1, -1],
-      [S - 14, S - 14, -1, -1],
+    // Subtle dynamic ambient faction nebula washes in 3 corners weighted by troop share
+    const nebulaAnchors = [
+      { key: 'red', x: w * 0.16, y: h * 0.22, w: this.nebulaWeights.red },
+      { key: 'yellow', x: w * 0.84, y: h * 0.22, w: this.nebulaWeights.yellow },
+      { key: 'blue', x: w * 0.5, y: h * 0.88, w: this.nebulaWeights.blue },
     ];
-    for (const [cx, cy, dx, dy] of corners) {
-      ctx.beginPath();
-      ctx.moveTo(cx + dx * b, cy);
-      ctx.lineTo(cx, cy);
-      ctx.lineTo(cx, cy + dy * b);
-      ctx.stroke();
+    for (let i = 0; i < nebulaAnchors.length; i++) {
+      const a = nebulaAnchors[i];
+      if (a.w < 0.02) continue;
+      const rad = Math.max(w, h) * (0.34 + a.w * 0.22);
+      const breathe = 0.88 + Math.sin(this.time * 0.6 + i * 2.1) * 0.12;
+      this._drawGlow(ctx, a.key, a.x, a.y, rad, (0.045 + a.w * 0.085) * breathe);
     }
 
-    // Subtle center triangle watermark for 3-fold Memphis identity
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.045)';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 10]);
+    // Ultra-faint full-bleed blueprint dot-matrix lattice (edge-to-edge, zero box frame)
+    const step = w < 640 ? 38 : 48;
+    const offX = ((w % step) * 0.5) - this.smoothCursorX * 4;
+    const offY = ((h % step) * 0.5) - this.smoothCursorY * 4;
+    ctx.fillStyle = 'rgba(210, 224, 255, 0.045)';
     ctx.beginPath();
-    ctx.arc(500, 500, 305, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    for (let x = offX; x < w; x += step) {
+      for (let y = offY; y < h; y += step) {
+        ctx.rect(x, y, 1.5, 1.5);
+      }
+    }
+    ctx.fill();
 
-    // Scattered ultra-subtle Memphis shapes
-    ctx.globalAlpha = 0.12;
-    for (let i = 0; i < MEMPHIS_DECOR.length; i++) {
-      const m = MEMPHIS_DECOR[i];
+    // Faint central geometric orbital guide rings in world proportions (pure atmosphere)
+    if (sim) {
       ctx.save();
-      ctx.translate(m.x, m.y);
-      ctx.rotate(m.rot);
-      ctx.strokeStyle = m.color;
-      ctx.fillStyle = m.color;
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
+      ctx.lineWidth = 1.5;
+      const ringR = Math.min(w, h) * 0.34;
+      ctx.setLineDash([6, 12]);
+      ctx.lineDashOffset = this.time * 6;
+      ctx.beginPath();
+      ctx.arc(this.camScreenX, this.camScreenY, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+  }
+
+  /* =========================================================================
+     LAYER 1 — PARALLAX KINETIC MEMPHIS ACCENTS
+     ========================================================================= */
+  _drawLayer1MemphisParallax(ctx) {
+    const w = this.width;
+    const h = this.height;
+    const scaleFactor = Math.max(0.68, Math.min(1.15, Math.min(w, h) / 760));
+
+    ctx.save();
+    for (let i = 0; i < MEMPHIS_MOTIFS.length; i++) {
+      const m = MEMPHIS_MOTIFS[i];
+      const px =
+        m.nx * w +
+        Math.sin(this.time * 0.25 + i * 1.7) * 9 -
+        this.smoothCursorX * 16 * m.depth;
+      const py =
+        m.ny * h +
+        Math.cos(this.time * 0.22 + i * 1.3) * 8 -
+        this.smoothCursorY * 14 * m.depth;
+      const s = m.s * scaleFactor;
+      const ramp = getRamp(m.color);
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(m.rot + this.time * m.speed);
+      ctx.globalAlpha = m.depth > 0.5 ? 0.12 : 0.075;
+      ctx.strokeStyle = ramp.core;
+      ctx.fillStyle = ramp.core;
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
 
       if (m.type === 'tri') {
         ctx.beginPath();
-        ctx.moveTo(0, -m.s);
-        ctx.lineTo(m.s, m.s * 0.85);
-        ctx.lineTo(-m.s, m.s * 0.85);
+        ctx.moveTo(0, -s);
+        ctx.lineTo(s * 0.9, s * 0.78);
+        ctx.lineTo(-s * 0.9, s * 0.78);
         ctx.closePath();
         ctx.stroke();
       } else if (m.type === 'ring') {
         ctx.beginPath();
-        ctx.arc(0, 0, m.s, 0, Math.PI * 2);
+        ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (m.type === 'arc') {
+        ctx.beginPath();
+        ctx.arc(0, 0, s, 0, Math.PI * 0.65);
         ctx.stroke();
       } else if (m.type === 'cross') {
         ctx.beginPath();
-        ctx.moveTo(-m.s, 0);
-        ctx.lineTo(m.s, 0);
-        ctx.moveTo(0, -m.s);
-        ctx.lineTo(0, m.s);
+        ctx.moveTo(-s * 0.7, 0);
+        ctx.lineTo(s * 0.7, 0);
+        ctx.moveTo(0, -s * 0.7);
+        ctx.lineTo(0, s * 0.7);
         ctx.stroke();
-      } else if (m.type === 'zigzag') {
+      } else if (m.type === 'pill') {
         ctx.beginPath();
-        ctx.moveTo(-m.s * 1.4, 4);
-        ctx.lineTo(-m.s * 0.7, -5);
-        ctx.lineTo(0, 4);
-        ctx.lineTo(m.s * 0.7, -5);
-        ctx.lineTo(m.s * 1.4, 4);
+        ctx.moveTo(-s, 0);
+        ctx.lineTo(s, 0);
         ctx.stroke();
       } else if (m.type === 'dots') {
         for (let d = -1; d <= 1; d++) {
           ctx.beginPath();
-          ctx.arc(d * 18, 0, 3, 0, Math.PI * 2);
+          ctx.arc(d * 14 * scaleFactor, 0, 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -197,7 +440,158 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  _drawObstacles(ctx, obstacles) {
+  /* =========================================================================
+     LAYER 2 — TERRITORY LIGHT FIELDS, FLOOR PAINT SPLASHES & RESONANCE ZONES
+     ========================================================================= */
+  _drawLayer2TerritoryAndZones(ctx, sim) {
+    // 2A. Soft additive territory light fields under owned towers
+    for (let i = 0; i < sim.towers.length; i++) {
+      const t = sim.towers[i];
+      if (t.owner === 'neutral') {
+        this._drawGlow(ctx, 'neutral', t.x, t.y, (t.radius || 38) * 3.1, 0.08);
+        continue;
+      }
+      const tier = t.tier || 1;
+      const cap = t.softCap || SIM_CONFIG.softSpawnCap || 50;
+      const fullness = Math.min(1, t.garrison / Math.max(1, cap));
+      const pulse = 1 + Math.sin(this.time * 2.6 + t.id * 1.1) * 0.05;
+      const glowR = (t.radius || 38) * (4.4 + tier * 0.65 + fullness * 0.8) * pulse;
+      const isOd = sim.momentum?.[t.owner]?.overdriveLeft > 0;
+      const alpha = (0.17 + fullness * 0.08 + (tier - 1) * 0.03) * (isOd ? 1.35 : 1);
+      this._drawGlow(ctx, t.owner, t.x, t.y, glowR, Math.min(0.4, alpha));
+    }
+
+    // 2B. Lingering translucent secondary-color floor paint splashes
+    this.particles.renderFloorDecals(ctx);
+
+    // 2C. Active Secondary-Color Chromatic Resonance Zones
+    const zones = sim.zones || [];
+    for (let i = 0; i < zones.length; i++) {
+      this._drawResonanceZone(ctx, zones[i]);
+    }
+  }
+
+  _drawResonanceZone(ctx, z) {
+    const ramp = getRamp(z.type);
+    const lifeRatio = Math.max(0, Math.min(1, z.life / Math.max(0.01, z.maxLife)));
+    const fade = Math.min(1, z.life / 1.2) * Math.min(1, (z.maxLife - z.life) / 0.35 + 0.05);
+    const r = z.radius || 120;
+
+    // Soft additive pool
+    this._drawGlow(ctx, z.type, z.x, z.y, r * 1.4, 0.28 * fade);
+
+    ctx.save();
+    ctx.translate(z.x, z.y);
+
+    // Translucent interior tint disc
+    ctx.globalAlpha = 0.13 * fade;
+    ctx.fillStyle = ramp.core;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Distinct interior geometric motif per secondary color
+    ctx.save();
+    ctx.strokeStyle = ramp.hi;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.32 * fade;
+
+    if (z.type === 'orange') {
+      // Solar Surge: 3 rotating energetic velocity chevrons
+      ctx.rotate(this.time * 0.75);
+      for (let k = 0; k < 3; k++) {
+        ctx.save();
+        ctx.rotate((k * Math.PI * 2) / 3);
+        const shift = ((this.time * 42) % 34) - 17;
+        ctx.beginPath();
+        ctx.moveTo(r * 0.32 + shift, -12);
+        ctx.lineTo(r * 0.44 + shift, 0);
+        ctx.lineTo(r * 0.32 + shift, 12);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (z.type === 'green') {
+      // Verdant Ward: steady hexagonal bastion lattice
+      const hexR = r * (0.58 + Math.sin(this.time * 2.4) * 0.03);
+      ctx.rotate(this.time * 0.18);
+      ctx.beginPath();
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        const hx = Math.cos(a) * hexR;
+        const hy = Math.sin(a) * hexR;
+        if (k === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    } else {
+      // Void Vortex: counter-rotating inward spiral arcs + core pulse
+      ctx.rotate(-this.time * 1.05);
+      for (let k = 0; k < 3; k++) {
+        const startA = (k * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.56, startA, startA + 1.15);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.32, startA + 0.5, startA + 1.5);
+        ctx.stroke();
+      }
+      if (z.dominantFaction && COLORS[z.dominantFaction]) {
+        ctx.globalAlpha = 0.55 * fade;
+        ctx.fillStyle = COLORS[z.dominantFaction];
+        ctx.beginPath();
+        ctx.arc(0, 0, 7 + Math.sin(this.time * 6) * 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+
+    // Rotating dashed outer perimeter
+    ctx.save();
+    ctx.rotate(this.time * (z.type === 'purple' ? -0.45 : 0.35));
+    ctx.globalAlpha = 0.55 * fade;
+    ctx.strokeStyle = ramp.core;
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Smooth remaining-lifetime arc
+    ctx.globalAlpha = 0.85 * fade;
+    ctx.strokeStyle = ramp.hi;
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 5, -Math.PI * 0.5, -Math.PI * 0.5 + lifeRatio * Math.PI * 2);
+    ctx.stroke();
+
+    // Subtle upright miniature badge at lower edge
+    const meta = ZONE_META[z.type];
+    if (meta) {
+      ctx.save();
+      if (this.cameraRot) ctx.rotate(-this.cameraRot);
+      ctx.globalAlpha = 0.82 * fade;
+      ctx.font = '800 11px "Space Grotesk", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = 'rgba(4, 6, 14, 0.88)';
+      ctx.strokeText(meta.title, 0, r - 18);
+      ctx.fillStyle = ramp.hi;
+      ctx.fillText(meta.title, 0, r - 18);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  /* =========================================================================
+     LAYER 3 — SCULPTED MONOLITH OBSTACLES
+     ========================================================================= */
+  _drawLayer3Obstacles(ctx, obstacles) {
     if (!obstacles || obstacles.length === 0) return;
 
     for (let i = 0; i < obstacles.length; i++) {
@@ -208,31 +602,40 @@ export class CanvasRenderer {
       const angle = Math.atan2(dy, dx);
       const mx = (obs.ax + obs.bx) * 0.5;
       const my = (obs.ay + obs.by) * 0.5;
+      const r = obs.radius;
+      const half = len * 0.5;
 
       ctx.save();
       ctx.translate(mx, my);
       ctx.rotate(angle);
 
-      // Capsule outer Memphis pill
-      const r = obs.radius;
-      const half = len * 0.5;
-      ctx.beginPath();
-      ctx.arc(-half, 0, r, Math.PI * 0.5, Math.PI * 1.5);
-      ctx.arc(half, 0, r, -Math.PI * 0.5, Math.PI * 0.5);
-      ctx.closePath();
+      const traceCapsule = (ox = 0, oy = 0, rad = r) => {
+        ctx.beginPath();
+        ctx.arc(-half + ox, oy, rad, Math.PI * 0.5, Math.PI * 1.5);
+        ctx.arc(half + ox, oy, rad, -Math.PI * 0.5, Math.PI * 0.5);
+        ctx.closePath();
+      };
 
-      ctx.fillStyle = '#2B2B2B';
+      // Soft depth drop shadow
+      traceCapsule(5, 8, r + 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
       ctx.fill();
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#9A9A9A';
-      ctx.stroke();
 
-      // Clean Memphis diagonal stripe detail inside the capsule
+      // Main beveled slate body
+      traceCapsule(0, 0, r);
+      const grad = ctx.createLinearGradient(0, -r, 0, r);
+      grad.addColorStop(0, '#283047');
+      grad.addColorStop(0.5, '#171C2C');
+      grad.addColorStop(1, '#0F1320');
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Etched diagonal Bauhaus sheen stripes inside capsule
       ctx.save();
       ctx.clip();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.strokeStyle = 'rgba(180, 202, 245, 0.08)';
       ctx.lineWidth = 3;
-      for (let sx = -half - r - 20; sx < half + r + 20; sx += 16) {
+      for (let sx = -half - r - 18; sx < half + r + 18; sx += 16) {
         ctx.beginPath();
         ctx.moveTo(sx, -r - 4);
         ctx.lineTo(sx + 14, r + 4);
@@ -240,26 +643,110 @@ export class CanvasRenderer {
       }
       ctx.restore();
 
+      // Chamfered luminous rim
+      traceCapsule(0, 0, r);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = 'rgba(175, 198, 240, 0.38)';
+      ctx.stroke();
+
+      // Inner crisp dark groove & endcap anchor studs
+      ctx.fillStyle = 'rgba(200, 220, 255, 0.28)';
+      ctx.beginPath();
+      ctx.arc(-half, 0, Math.max(3, r * 0.28), 0, Math.PI * 2);
+      ctx.arc(half, 0, Math.max(3, r * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.restore();
     }
   }
 
-  _drawDragVectors(ctx, sim, dragState) {
-    const playerColor = COLORS[sim.playerFaction];
-    const target = dragState.targetTower;
-    const endX = target && !dragState.isCancel ? target.x : dragState.cursor.x;
-    const endY = target && !dragState.isCancel ? target.y : dragState.cursor.y;
+  /* =========================================================================
+     LAYER 4 — PERSISTENT SUPPLY / RALLY LINES & ACTIVE COMMAND VECTORS
+     ========================================================================= */
+  _drawLayer4RoutesAndVectors(ctx, sim, inputState) {
+    // 4A. Persistent Supply / Rally curved tethers
+    for (let i = 0; i < sim.towers.length; i++) {
+      const src = sim.towers[i];
+      if (src.rallyTargetId == null || src.owner === 'neutral') continue;
+      const dst = sim.towersById.get(src.rallyTargetId);
+      if (!dst) continue;
+      this._drawRallyTether(ctx, src, dst, src.owner === sim.playerFaction);
+    }
 
-    const lineColor =
-      target && !dragState.isCancel && target.owner !== sim.playerFaction
-        ? getMixColor(sim.playerFaction, target.owner)
-        : playerColor;
+    // 4B. Active drag OR tap-selected hover preview vectors
+    if (!inputState) return;
+    if (inputState.isDragging || (inputState.mode === 'selected' && inputState.targetTower)) {
+      this._drawDragVectors(ctx, sim, inputState);
+    }
+  }
 
-    // Draw vector lines from each selected source tower
+  _drawRallyTether(ctx, src, dst, isPlayer) {
+    const ramp = getRamp(src.owner);
+    const dx = dst.x - src.x;
+    const dy = dst.y - src.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    const nx = -dy / dist;
+    const ny = dx / dist;
+    const curveAmt = Math.min(34, dist * 0.08);
+    const cx = (src.x + dst.x) * 0.5 + nx * curveAmt;
+    const cy = (src.y + dst.y) * 0.5 + ny * curveAmt;
+
+    ctx.save();
+    // Subtle glow curve
+    ctx.strokeStyle = ramp.core;
+    ctx.globalAlpha = isPlayer ? 0.22 : 0.12;
+    ctx.lineWidth = isPlayer ? 8 : 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(src.x, src.y);
+    ctx.quadraticCurveTo(cx, cy, dst.x, dst.y);
+    ctx.stroke();
+
+    // Animated dashed supply line
+    ctx.globalAlpha = isPlayer ? 0.72 : 0.4;
+    ctx.strokeStyle = isPlayer ? ramp.hi : ramp.core;
+    ctx.lineWidth = isPlayer ? 2.4 : 1.8;
+    ctx.setLineDash([8, 12]);
+    ctx.lineDashOffset = -this.time * 46;
+    ctx.beginPath();
+    ctx.moveTo(src.x, src.y);
+    ctx.quadraticCurveTo(cx, cy, dst.x, dst.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3 gliding luminous energy beads along curve
+    const beadCount = Math.max(2, Math.min(5, Math.floor(dist / 130)));
+    ctx.fillStyle = COLORS.white;
+    ctx.globalAlpha = isPlayer ? 0.85 : 0.45;
+    for (let b = 0; b < beadCount; b++) {
+      const t = ((this.time * 0.42 + b / beadCount) % 1);
+      const omt = 1 - t;
+      const bx = omt * omt * src.x + 2 * omt * t * cx + t * t * dst.x;
+      const by = omt * omt * src.y + 2 * omt * t * cy + t * t * dst.y;
+      ctx.beginPath();
+      ctx.arc(bx, by, isPlayer ? 3.2 : 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawDragVectors(ctx, sim, inputState) {
+    const playerRamp = getRamp(sim.playerFaction);
+    const target = inputState.targetTower;
+    const endX = target && !inputState.isCancel ? target.x : inputState.cursor.x;
+    const endY = target && !inputState.isCancel ? target.y : inputState.cursor.y;
+
+    let lineColor = playerRamp.core;
+    if (inputState.isRallyAction) {
+      lineColor = '#FFFFFF';
+    } else if (target && !inputState.isCancel && target.owner !== sim.playerFaction) {
+      lineColor = getMixColor(sim.playerFaction, target.owner);
+    }
+
     const sources =
-      dragState.validSourceIds && dragState.validSourceIds.length > 0
-        ? dragState.validSourceIds
-        : dragState.selectedTowerIds;
+      inputState.validSourceIds && inputState.validSourceIds.length > 0
+        ? inputState.validSourceIds
+        : inputState.selectedTowerIds || [];
 
     ctx.save();
     for (let i = 0; i < sources.length; i++) {
@@ -267,243 +754,780 @@ export class CanvasRenderer {
       if (!src) continue;
 
       // Soft wide translucent beam
+      ctx.globalCompositeOperation = 'lighter';
       ctx.strokeStyle = lineColor;
-      ctx.globalAlpha = dragState.isCancel ? 0.16 : 0.24;
-      ctx.lineWidth = 14;
+      ctx.globalAlpha = inputState.isCancel ? 0.12 : 0.24;
+      ctx.lineWidth = inputState.isRallyAction ? 12 : 16;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(src.x, src.y);
       ctx.lineTo(endX, endY);
       ctx.stroke();
 
-      // Animated crisp dashed Memphis centerline
-      ctx.globalAlpha = dragState.isCancel ? 0.45 : 0.9;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 8]);
-      ctx.lineDashOffset = -this.time * 48;
+      // Animated crisp dashed centerline
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = inputState.isCancel ? 0.35 : 0.94;
+      ctx.strokeStyle = lineColor;
+      ctx.lineWidth = 3.2;
+      ctx.setLineDash(inputState.isRallyAction ? [6, 8] : [12, 8]);
+      ctx.lineDashOffset = -this.time * 64;
       ctx.beginPath();
       ctx.moveTo(src.x, src.y);
       ctx.lineTo(endX, endY);
       ctx.stroke();
       ctx.setLineDash([]);
+
+      // Directional chevron tip near target
+      if (!inputState.isCancel) {
+        const dx = endX - src.x;
+        const dy = endY - src.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 56) {
+          const ang = Math.atan2(dy, dx);
+          const stopDist = target ? (target.radius || 38) + 20 : 14;
+          const ax = endX - Math.cos(ang) * stopDist;
+          const ay = endY - Math.sin(ang) * stopDist;
+          ctx.save();
+          ctx.translate(ax, ay);
+          ctx.rotate(ang);
+          ctx.fillStyle = lineColor;
+          ctx.beginPath();
+          ctx.moveTo(8, 0);
+          ctx.lineTo(-6, -6.5);
+          ctx.lineTo(-3, 0);
+          ctx.lineTo(-6, 6.5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+      }
     }
 
-    // End target reticle / click-zone dot
-    if (target && !dragState.isCancel) {
-      const pulse = 1 + Math.sin(this.time * 9) * 0.08;
+    // Target Lock Magnetic Reticle + Rally-Hold Lock Ring
+    if (target && !inputState.isCancel) {
+      const tr = (target.radius || 38) + (inputState.isSnapped ? 15 : 13);
+      const pulse = 1 + Math.sin(this.time * 10) * 0.05;
+      const rad = tr * pulse;
+
+      ctx.save();
+      ctx.translate(target.x, target.y);
+      ctx.rotate(this.time * 1.4);
       ctx.globalAlpha = 0.95;
       ctx.strokeStyle = lineColor;
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.arc(target.x, target.y, (SIM_CONFIG.towerRadius + 13) * pulse, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.lineWidth = 3.8;
+      ctx.lineCap = 'round';
+      // 4 crisp rotating geometric target brackets
+      for (let b = 0; b < 4; b++) {
+        const a0 = (b * Math.PI) / 2 + 0.25;
+        const a1 = a0 + Math.PI * 0.26;
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, a0, a1);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Radial Rally-Hold Lock Progress Ring (0..1)
+      if (inputState.rallyHoldProgress > 0.04) {
+        const p = Math.min(1, inputState.rallyHoldProgress);
+        ctx.save();
+        ctx.strokeStyle = '#FFF5A8';
+        ctx.lineWidth = 5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(target.x, target.y, rad + 9, -Math.PI * 0.5, -Math.PI * 0.5 + p * Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
     } else {
-      ctx.globalAlpha = 0.45;
-      ctx.fillStyle = playerColor;
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = playerRamp.core;
       ctx.beginPath();
-      ctx.arc(endX, endY, 9, 0, Math.PI * 2);
+      ctx.arc(endX, endY, 8, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
   }
 
-  _drawTowers(ctx, sim, dragState) {
-    const R = SIM_CONFIG.towerRadius;
-    const selectedSet = new Set(
-      dragState && dragState.isDragging ? dragState.selectedTowerIds : []
-    );
+  /* =========================================================================
+     LAYER 5 — SCULPTED MULTI-LAYERED GEOMETRIC TOWERS
+     ========================================================================= */
+  _traceArchetypePath(ctx, archetype, r) {
+    if (archetype === 'prism') {
+      // Rounded equilateral triangle pointing camera-upward
+      const pts = [];
+      for (let i = 0; i < 3; i++) {
+        const a = -Math.PI * 0.5 + (i * Math.PI * 2) / 3;
+        pts.push({ x: Math.cos(a) * r * 1.18, y: Math.sin(a) * r * 1.18 });
+      }
+      const cornerR = r * 0.28;
+      ctx.beginPath();
+      for (let i = 0; i < 3; i++) {
+        const p0 = pts[(i + 2) % 3];
+        const p1 = pts[i];
+        const p2 = pts[(i + 1) % 3];
+        const mx = (p0.x + p1.x) * 0.5;
+        const my = (p0.y + p1.y) * 0.5;
+        if (i === 0) ctx.moveTo(mx, my);
+        ctx.arcTo(p1.x, p1.y, p2.x, p2.y, cornerR);
+      }
+      ctx.closePath();
+    } else if (archetype === 'bastion') {
+      // Chamfered fortified square / octagon citadel
+      const s = r * 0.94;
+      const c = r * 0.34;
+      ctx.beginPath();
+      ctx.moveTo(-s + c, -s);
+      ctx.lineTo(s - c, -s);
+      ctx.lineTo(s, -s + c);
+      ctx.lineTo(s, s - c);
+      ctx.lineTo(s - c, s);
+      ctx.lineTo(-s + c, s);
+      ctx.lineTo(-s, s - c);
+      ctx.lineTo(-s, -s + c);
+      ctx.closePath();
+    } else {
+      // Forge: clean celestial circle
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+    }
+  }
+
+  _stepTowerSpring(tower, dt) {
+    let sp = this.towerSprings.get(tower.id);
+    if (!sp) {
+      sp = { s: 1, v: 0, lastCap: 0, lastUpg: 0 };
+      this.towerSprings.set(tower.id, sp);
+    }
+
+    if (tower.captureFlash > sp.lastCap + 0.35) {
+      sp.v += 3.8;
+    }
+    if (tower.upgradeFlash > sp.lastUpg + 0.35) {
+      sp.v += 3.4;
+    }
+    sp.lastCap = tower.captureFlash || 0;
+    sp.lastUpg = tower.upgradeFlash || 0;
+
+    // Harmonic spring returning scale to 1.0
+    const accel = (1.0 - sp.s) * 190 - sp.v * 14;
+    sp.v += accel * dt;
+    sp.s += sp.v * dt;
+    return sp.s;
+  }
+
+  _drawLayer5Towers(ctx, sim, inputState, dt) {
+    const selectedSet = new Set(inputState?.selectedTowerIds || []);
 
     for (let i = 0; i < sim.towers.length; i++) {
       const t = sim.towers[i];
-      const baseColor = COLORS[t.owner] || COLORS.neutral;
+      const ramp = getRamp(t.owner);
+      const archetype = t.archetype || 'forge';
+      const tier = t.tier || 1;
+      const baseR = t.radius || SIM_CONFIG.towerRadius || 38;
+      const tierScale = tier === 3 ? 1.1 : tier === 2 ? 1.05 : 1.0;
+      const springScale = this._stepTowerSpring(t, dt);
+      const recoil = Math.min(1, t.hitRecoil || 0);
+      const breathe =
+        t.owner !== 'neutral'
+          ? 1 + Math.sin(this.time * 2.8 + t.id * 1.4) * 0.015
+          : 1;
+
+      const scaleX = tierScale * springScale * breathe * (1 + recoil * 0.09);
+      const scaleY = tierScale * springScale * breathe * (1 - recoil * 0.07);
+
       const isSelected = selectedSet.has(t.id);
       const isHovered =
-        !dragState?.isDragging &&
-        dragState?.hoverTowerId === t.id &&
+        !inputState?.isDragging &&
+        inputState?.hoverTowerId === t.id &&
         t.owner === sim.playerFaction;
+      const isOverdrive = Boolean(sim.momentum?.[t.owner]?.overdriveLeft > 0);
 
       ctx.save();
+      ctx.translate(t.x, t.y);
+      // Keep tower silhouettes, crowns, and numerals camera-upright on portrait
+      if (this.cameraRot) ctx.rotate(-this.cameraRot);
 
-      // Subtle faint orbit track ring around tower
-      ctx.strokeStyle = baseColor;
-      ctx.globalAlpha = t.owner === 'neutral' ? 0.08 : 0.14;
-      ctx.lineWidth = 1.5;
+      // 5A. Subtle orbit guide track ring
+      const orbitMid =
+        ((SIM_CONFIG.orbitMinRadius || 47) + (SIM_CONFIG.orbitMaxRadius || 68)) * 0.5;
+      ctx.strokeStyle = ramp.core;
+      ctx.globalAlpha = t.owner === 'neutral' ? 0.07 : 0.14;
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(t.x, t.y, (SIM_CONFIG.orbitMinRadius + SIM_CONFIG.orbitMaxRadius) * 0.5, 0, Math.PI * 2);
+      ctx.arc(0, 0, orbitMid, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Selection / hover crisp Memphis halo
-      if (isSelected || isHovered) {
-        ctx.globalAlpha = isSelected ? 0.95 : 0.5;
-        ctx.strokeStyle = COLORS.white;
-        ctx.lineWidth = isSelected ? 3.5 : 2;
-        ctx.setLineDash(isSelected ? [] : [6, 5]);
+      // 5B. Overdrive radiant corona
+      if (isOverdrive) {
+        ctx.save();
+        ctx.rotate(this.time * 1.9);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.65 + Math.sin(this.time * 10) * 0.2;
+        ctx.strokeStyle = '#FFF5A8';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
         ctx.beginPath();
-        ctx.arc(t.x, t.y, R + 9, 0, Math.PI * 2);
+        ctx.arc(0, 0, baseR * tierScale + 14, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
+        ctx.restore();
       }
 
-      // Auto-spawn progress ring (subtle outer arc for active non-capped towers)
-      if (t.owner !== 'neutral' && t.garrison < SIM_CONFIG.softSpawnCap) {
-        const progress = Math.min(1, t.spawnTimer / SIM_CONFIG.spawnInterval);
-        ctx.globalAlpha = 0.45;
-        ctx.strokeStyle = baseColor;
-        ctx.lineWidth = 3;
+      // 5C. Selection / Hover crisp luminous halo (supports drag-chain & tap-select)
+      if (isSelected || isHovered) {
+        ctx.save();
+        ctx.globalAlpha = isSelected ? 0.96 : 0.55;
+        ctx.strokeStyle = COLORS.white;
+        ctx.lineWidth = isSelected ? 3.5 : 2;
+        if (!isSelected) ctx.setLineDash([7, 6]);
         ctx.beginPath();
-        ctx.arc(
-          t.x,
-          t.y,
-          R + 4.5,
-          -Math.PI * 0.5,
-          -Math.PI * 0.5 + progress * Math.PI * 2
-        );
+        ctx.arc(0, 0, baseR * tierScale + 12, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
       }
 
-      // Main solid circular tower body
+      // 5D. Tier 2 / Tier 3 outer kinetic geometric evolution rings
+      if (tier >= 2) {
+        ctx.save();
+        ctx.rotate(this.time * (tier === 3 ? 0.72 : 0.45));
+        ctx.globalAlpha = 0.65;
+        ctx.strokeStyle = ramp.hi;
+        ctx.lineWidth = 2;
+        const evoR = baseR * tierScale + 8.5;
+        ctx.setLineDash(tier === 3 ? [16, 8] : [10, 14]);
+        ctx.beginPath();
+        ctx.arc(0, 0, evoR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Orbiting glowing vertex nodes
+        const nodeCount = tier === 3 ? 3 : 2;
+        ctx.fillStyle = '#FFF5A8';
+        for (let n = 0; n < nodeCount; n++) {
+          const a = (n * Math.PI * 2) / nodeCount;
+          ctx.beginPath();
+          ctx.arc(Math.cos(a) * evoR, Math.sin(a) * evoR, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      if (tier >= 3) {
+        // Tier 3 Apex counter-rotating golden inner shimmer ring
+        ctx.save();
+        ctx.rotate(-this.time * 0.55);
+        ctx.globalAlpha = 0.48;
+        ctx.strokeStyle = '#FFF5A8';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([6, 12]);
+        ctx.beginPath();
+        ctx.arc(0, 0, baseR * tierScale + 13.5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+
+      // 5E. Liquid radial spawn progress arc (with bright leading spark dot)
+      const softCap = t.softCap || SIM_CONFIG.softSpawnCap || 50;
+      const spawnInt = t.spawnInterval || SIM_CONFIG.spawnInterval || 1.25;
+      if (t.owner !== 'neutral' && t.garrison < softCap) {
+        const progress = Math.max(0, Math.min(1, (t.spawnTimer || 0) / spawnInt));
+        const arcR = baseR * tierScale + 4.5;
+        const startA = -Math.PI * 0.5;
+        const endA = startA + progress * Math.PI * 2;
+
+        ctx.save();
+        ctx.globalAlpha = 0.72;
+        ctx.strokeStyle = ramp.hi;
+        ctx.lineWidth = 2.8;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, arcR, startA, endA);
+        ctx.stroke();
+
+        // Bright leading spark dot
+        if (progress > 0.03) {
+          ctx.fillStyle = COLORS.white;
+          ctx.beginPath();
+          ctx.arc(Math.cos(endA) * arcR, Math.sin(endA) * arcR, 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // 5F. Sculpted Tower Body (with spring squash & stretch)
+      ctx.save();
+      ctx.scale(scaleX, scaleY);
+
+      // Soft dark elevation drop shadow
+      ctx.save();
+      ctx.translate(0, 6);
+      this._traceArchetypePath(ctx, archetype, baseR);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+      ctx.fill();
+      ctx.restore();
+
+      // Multi-stop luminous radial body fill
+      this._traceArchetypePath(ctx, archetype, baseR);
+      const bodyGrad = ctx.createRadialGradient(-baseR * 0.28, -baseR * 0.3, baseR * 0.1, 0, 0, baseR * 1.2);
+      bodyGrad.addColorStop(0, ramp.hi);
+      bodyGrad.addColorStop(0.45, ramp.core);
+      bodyGrad.addColorStop(1, ramp.deep);
+      ctx.fillStyle = bodyGrad;
       ctx.globalAlpha = 1;
-      ctx.fillStyle = baseColor;
-      ctx.beginPath();
-      ctx.arc(t.x, t.y, R, 0, Math.PI * 2);
       ctx.fill();
 
-      // Live color-blending ring during active capture/siege
+      // Subtle inner architectural bevel line (archetype identity)
+      ctx.save();
+      this._traceArchetypePath(ctx, archetype, baseR * 0.76);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.restore();
+
+      // Bastion corner studs or Prism turret reticle detail
+      if (archetype === 'bastion') {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        const off = baseR * 0.62;
+        for (const [bx, by] of [[-off, -off], [off, -off], [off, off], [-off, off]]) {
+          ctx.beginPath();
+          ctx.arc(bx, by, 2.3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else if (archetype === 'prism') {
+        // Subtle glowing crystal apex tick
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+        ctx.beginPath();
+        ctx.arc(0, -baseR * 0.86, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Live secondary-color liquid capture / siege fill inside silhouette
       if (t.contestAmount > 0.02 && t.contestColor) {
         ctx.save();
-        ctx.globalAlpha = Math.min(0.92, t.contestAmount * 0.85);
+        this._traceArchetypePath(ctx, archetype, baseR);
+        ctx.clip();
+        ctx.globalAlpha = Math.min(0.88, t.contestAmount * 0.82);
         ctx.fillStyle = t.contestColor;
         ctx.beginPath();
-        ctx.arc(t.x, t.y, R * Math.sqrt(Math.min(1, t.contestAmount)), 0, Math.PI * 2);
+        ctx.arc(0, 0, baseR * 1.25 * Math.sqrt(Math.min(1, t.contestAmount)), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // Crisp inner rim (plus white flash when 20% defense shield triggers or on capture)
-      if (t.shieldFlash > 0.01 || t.captureFlash > 0.01) {
-        ctx.strokeStyle = COLORS.white;
-        ctx.globalAlpha = Math.max(t.shieldFlash, t.captureFlash);
-        ctx.lineWidth = 5;
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, R - 1, 0, Math.PI * 2);
+      // Crisp outer silhouette rim (flashes bright white/gold on shield, capture, or upgrade)
+      const flash = Math.max(t.shieldFlash || 0, t.captureFlash || 0, t.upgradeFlash || 0);
+      this._traceArchetypePath(ctx, archetype, baseR);
+      if (flash > 0.02) {
+        ctx.strokeStyle = (t.upgradeFlash || 0) > 0.1 ? '#FFF5A8' : COLORS.white;
+        ctx.globalAlpha = Math.min(1, 0.45 + flash * 0.55);
+        ctx.lineWidth = 4.5;
         ctx.stroke();
       } else {
         ctx.strokeStyle =
           t.owner === sim.playerFaction
-            ? 'rgba(255, 255, 255, 0.88)'
-            : 'rgba(0, 0, 0, 0.45)';
-        ctx.lineWidth = t.owner === sim.playerFaction ? 3 : 2.5;
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, R - 1, 0, Math.PI * 2);
+            ? 'rgba(255, 255, 255, 0.92)'
+            : t.owner === 'neutral'
+              ? 'rgba(210, 224, 250, 0.42)'
+              : 'rgba(255, 255, 255, 0.32)';
+        ctx.lineWidth = t.owner === sim.playerFaction ? 2.8 : 2.0;
         ctx.stroke();
       }
 
-      // Soft-cap indicator dot at top of tower when garrison >= 50
-      if (t.owner !== 'neutral' && t.garrison >= SIM_CONFIG.softSpawnCap) {
-        ctx.globalAlpha = 0.95;
+      // Faceted crystalline shield barrier flash when defense shield absorbs a hit
+      if ((t.shieldFlash || 0) > 0.05) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = t.shieldFlash * 0.9;
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3;
+        const hr = baseR + 9 + (1 - t.shieldFlash) * 8;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3 + this.time * 0.8;
+          const hx = Math.cos(a) * hr;
+          const hy = Math.sin(a) * hr;
+          if (k === 0) ctx.moveTo(hx, hy);
+          else ctx.lineTo(hx, hy);
+        }
+        ctx.closePath();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // High-contrast obsidian core medallion behind garrison count (AAA contrast on all 4 colors!)
+      const medR = Math.max(16, baseR * 0.49);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = 'rgba(6, 8, 18, 0.78)';
+      ctx.beginPath();
+      ctx.arc(0, 0, medR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = ramp.hi;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Bold crisp white tabular garrison count
+      ctx.globalAlpha = 1;
+      ctx.font = '800 20px "Space Grotesk", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = COLORS.white;
+      ctx.fillText(String(t.garrison), 0, 1);
+
+      ctx.restore(); // end squash/stretch scale
+
+      // 5G. Tier crown pips along lower rim (Tier 2: ••, Tier 3: •••)
+      if (tier >= 2) {
+        const pipY = baseR * tierScale - 5;
+        const spacing = 8;
+        const startX = -((tier - 1) * spacing) * 0.5;
+        for (let p = 0; p < tier; p++) {
+          ctx.fillStyle = '#FFF5A8';
+          ctx.strokeStyle = 'rgba(5, 7, 15, 0.9)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(startX + p * spacing, pipY, 3.1, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 5H. Soft-cap indicator diamond when at/above spawn cap
+      if (t.owner !== 'neutral' && t.garrison >= softCap) {
+        const capY = -(baseR * tierScale) - 1;
         ctx.fillStyle = COLORS.white;
         ctx.beginPath();
-        ctx.arc(t.x, t.y - R + 7, 3.2, 0, Math.PI * 2);
+        ctx.moveTo(0, capY - 4.5);
+        ctx.lineTo(4.5, capY);
+        ctx.lineTo(0, capY + 4.5);
+        ctx.lineTo(-4.5, capY);
+        ctx.closePath();
         ctx.fill();
       }
 
-      // Bold centered troop count (classic black Arial/geometric sans inside towers with crisp legibility)
-      ctx.globalAlpha = 1;
-      ctx.font = '800 22px "Space Grotesk", Arial, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = COLORS.black;
-      // Subtle light crisp halo on dark-ish neutral/blue only if needed for instant contrast
-      if (t.owner === 'blue' || t.owner === 'neutral') {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
-        ctx.strokeText(String(t.garrison), t.x, t.y + 1);
+      // 5I. Glinting upward upgrade-ready chevron (▲) on eligible friendly towers
+      if (t.owner === sim.playerFaction && t.canUpgrade && !inputState?.isDragging) {
+        const bob = Math.sin(this.time * 5.5 + t.id) * 2.5;
+        const uy = -(baseR * tierScale) - 14 + bob;
+        ctx.save();
+        ctx.globalAlpha = 0.82 + Math.sin(this.time * 6) * 0.18;
+        ctx.fillStyle = '#FFF5A8';
+        ctx.strokeStyle = 'rgba(5, 7, 15, 0.9)';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, uy - 6);
+        ctx.lineTo(6.5, uy + 4);
+        ctx.lineTo(-6.5, uy + 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
       }
-      ctx.fillText(String(t.garrison), t.x, t.y + 1);
 
       ctx.restore();
     }
   }
 
-  _drawTroops(ctx, troops) {
-    const r = SIM_CONFIG.troopRadius;
-    // Batch draw by owner color for fast Canvas performance
-    const buckets = {
-      red: [],
-      yellow: [],
-      blue: [],
-      neutral: [],
-    };
+  /* =========================================================================
+     LAYER 6 — EXPRESSIVE TROOPS WITH 5-POINT COMET TRAILS & PRISM BEAMS
+     ========================================================================= */
+  _drawLayer6TroopsAndBeams(ctx, sim) {
+    const r = SIM_CONFIG.troopRadius || 6;
+    const troops = sim.troops || [];
+    const buckets = { red: [], yellow: [], blue: [], neutral: [] };
+    const frame = this.frameCounter;
+
+    // Update 5-point trail ring buffers for transit troops
     for (let i = 0; i < troops.length; i++) {
       const tr = troops[i];
       if (!tr.alive) continue;
-      buckets[tr.owner]?.push(tr);
+      const list = buckets[tr.owner];
+      if (list) list.push(tr);
+
+      if (tr.state === 'transit') {
+        let trail = this.troopTrails.get(tr.id);
+        if (!trail) {
+          trail = { pts: new Float32Array(10), count: 0, frame };
+          this.troopTrails.set(tr.id, trail);
+        }
+        // Shift ring tail and prepend current position
+        const maxKeep = Math.min(4, trail.count);
+        for (let k = maxKeep; k >= 1; k--) {
+          trail.pts[k * 2] = trail.pts[(k - 1) * 2];
+          trail.pts[k * 2 + 1] = trail.pts[(k - 1) * 2 + 1];
+        }
+        trail.pts[0] = tr.x;
+        trail.pts[1] = tr.y;
+        trail.count = Math.min(5, trail.count + 1);
+        trail.frame = frame;
+      }
     }
 
+    // Periodically prune stale trails (every 15 frames)
+    if (frame % 15 === 0 && this.troopTrails.size > 0) {
+      for (const [id, trl] of this.troopTrails.entries()) {
+        if (trl.frame !== frame) this.troopTrails.delete(id);
+      }
+    }
+
+    // Draw batched by faction for blazing 60 FPS
     for (const [owner, list] of Object.entries(buckets)) {
       if (list.length === 0) continue;
+      const ramp = getRamp(owner);
+      const isOd = Boolean(sim.momentum?.[owner]?.overdriveLeft > 0);
 
-      // Subtle motion tail for transit troops so waves read like dynamic streams
+      // 6A. Tapered 3-tier comet ribbons for transit troops
+      const segStyles = [
+        { idx: 0, alpha: 0.44, width: r * 1.45 },
+        { idx: 1, alpha: 0.28, width: r * 1.0 },
+        { idx: 2, alpha: 0.14, width: r * 0.62 },
+      ];
       ctx.save();
-      ctx.strokeStyle = COLORS[owner];
-      ctx.globalAlpha = 0.35;
-      ctx.lineWidth = r * 1.15;
+      ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (let i = 0; i < list.length; i++) {
-        const tr = list[i];
-        if (tr.state !== 'transit') continue;
-        ctx.moveTo(tr.x, tr.y);
-        ctx.lineTo(tr.x - tr.vx * 0.055, tr.y - tr.vy * 0.055);
+      ctx.strokeStyle = isOd ? ramp.hi : ramp.core;
+      for (let s = 0; s < segStyles.length; s++) {
+        const st = segStyles[s];
+        ctx.globalAlpha = isOd ? Math.min(0.85, st.alpha * 1.45) : st.alpha;
+        ctx.lineWidth = st.width;
+        ctx.beginPath();
+        for (let i = 0; i < list.length; i++) {
+          const tr = list[i];
+          if (tr.state !== 'transit') continue;
+          const trail = this.troopTrails.get(tr.id);
+          if (!trail || trail.count <= st.idx + 1) continue;
+          const x0 = trail.pts[st.idx * 2];
+          const y0 = trail.pts[st.idx * 2 + 1];
+          const x1 = trail.pts[(st.idx + 1) * 2];
+          const y1 = trail.pts[(st.idx + 1) * 2 + 1];
+          // Skip discontinuity if wrapped or teleported
+          if ((x0 - x1) * (x0 - x1) + (y0 - y1) * (y0 - y1) > 2500) continue;
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.restore();
 
-      // Solid primary-color troop dots
-      ctx.fillStyle = COLORS[owner];
+      // 6B. Pre-baked subtle additive micro-halo on boosted / overdrive / transit troops
+      const glowSprite = this.glowSprites[owner] || this.glowSprites.white;
+      if (owner !== 'neutral' && glowSprite) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = isOd ? 0.45 : 0.24;
+        const gR = isOd ? r * 2.9 : r * 2.2;
+        for (let i = 0; i < list.length; i++) {
+          const tr = list[i];
+          if (tr.state !== 'transit' && !isOd) continue;
+          ctx.drawImage(glowSprite, tr.x - gR, tr.y - gR, gR * 2, gR * 2);
+        }
+        ctx.restore();
+      }
+
+      // 6C. Solid troop bodies (with spawn scale-in pop for fresh spawns)
+      ctx.fillStyle = ramp.core;
       ctx.beginPath();
       for (let i = 0; i < list.length; i++) {
         const tr = list[i];
-        ctx.moveTo(tr.x + r, tr.y);
-        ctx.arc(tr.x, tr.y, r, 0, Math.PI * 2);
+        let trR = r;
+        if (tr.age != null && tr.age < 0.22) {
+          const p = tr.age / 0.22;
+          trR = r * (p < 0.65 ? 0.25 + (p / 0.65) * 0.95 : 1.2 - ((p - 0.65) / 0.35) * 0.2);
+        }
+        ctx.moveTo(tr.x + trR, tr.y);
+        ctx.arc(tr.x, tr.y, trR, 0, Math.PI * 2);
       }
       ctx.fill();
 
-      // Crisp dark hairline outline keeps dense clusters distinct against each other
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+      ctx.strokeStyle = 'rgba(4, 6, 14, 0.62)';
       ctx.lineWidth = 1.25;
       ctx.stroke();
+
+      // 6D. Luminous hot-white specular core dots (makes swarms sparkle!)
+      ctx.fillStyle = isOd ? '#FFF5A8' : ramp.hi;
+      ctx.globalAlpha = owner === 'neutral' ? 0.4 : 0.85;
+      const coreR = r * 0.38;
+      ctx.beginPath();
+      for (let i = 0; i < list.length; i++) {
+        const tr = list[i];
+        ctx.moveTo(tr.x - r * 0.16 + coreR, tr.y - r * 0.16);
+        ctx.arc(tr.x - r * 0.16, tr.y - r * 0.16, coreR, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // 6E. Prism Chromatic Zapper Laser Beams
+    const beams = sim.beams || [];
+    if (beams.length > 0) {
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < beams.length; i++) {
+        const b = beams[i];
+        const alpha = Math.max(0, Math.min(1, b.life / Math.max(0.01, b.maxLife)));
+        const mx = (b.fromX + b.toX) * 0.5 + (Math.sin(b.id * 9.3 + this.time * 40) * 6);
+        const my = (b.fromY + b.toY) * 0.5 + (Math.cos(b.id * 7.1 + this.time * 40) * 6);
+
+        // Wide additive outer glow
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = alpha * 0.65;
+        ctx.strokeStyle = b.color || COLORS.white;
+        ctx.lineWidth = 9 * alpha;
+        ctx.beginPath();
+        ctx.moveTo(b.fromX, b.fromY);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(b.toX, b.toY);
+        ctx.stroke();
+
+        // Crisp electric white inner bolt
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = COLORS.white;
+        ctx.lineWidth = 2.6 * alpha;
+        ctx.beginPath();
+        ctx.moveTo(b.fromX, b.fromY);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(b.toX, b.toY);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
   }
 
-  _drawLaunchBadge(ctx, sim, dragState) {
-    const target = dragState.targetTower;
-    const count = dragState.previewSendCount;
-    if (count <= 0) return;
+  /* =========================================================================
+     LAYER 8 — UPRIGHT CALLOUTS, LAUNCH COUNT BADGE & FLOATING UPGRADE PILL
+     ========================================================================= */
+  _drawLayer8WorldUI(ctx, sim, inputState) {
+    // 8A. Pooled battle callouts (kept camera-upright)
+    this.particles.renderCallouts(ctx, -this.cameraRot);
 
-    const isReinforce = target.owner === sim.playerFaction;
-    const label = isReinforce ? `+${count}` : `-${count}`;
-    const bx = target.x;
-    const by = target.y - SIM_CONFIG.towerRadius - 24;
+    if (!inputState) return;
+
+    // 8B. Floating Launch Count / Rally Preview Pill while dragging or hovering target from tap-selection
+    if (
+      (inputState.isDragging || inputState.mode === 'selected') &&
+      !inputState.isCancel &&
+      inputState.targetTower
+    ) {
+      this._drawLaunchBadge(ctx, sim, inputState);
+    }
+
+    // 8C. Floating Clickable "▲ UPGRADE" Canvas Pill above tap-selected eligible tower
+    if (inputState.upgradeButtonTower && inputState.upgradeButtonPos && !inputState.isDragging) {
+      this._drawUpgradePill(ctx, inputState.upgradeButtonTower, inputState.upgradeButtonPos);
+    }
+  }
+
+  _drawLaunchBadge(ctx, sim, inputState) {
+    const target = inputState.targetTower;
+    const up = this.getScreenUpVector();
+    const offset = (target.radius || 38) + 32;
+    const bx = target.x + up.x * offset;
+    const by = target.y + up.y * offset;
+
+    let label = '';
+    let accent = COLORS.white;
+    if (inputState.isRallyAction) {
+      label = 'SET RALLY';
+      accent = '#FFF5A8';
+    } else if (inputState.rallyHoldProgress > 0.15) {
+      label = 'HOLD → RALLY';
+      accent = '#FFF5A8';
+    } else {
+      const count = inputState.previewSendCount || 0;
+      if (count <= 0) return;
+      const isReinforce = target.owner === sim.playerFaction;
+      const pct = Math.round((inputState.sendFraction || 0.5) * 100);
+      label = `${isReinforce ? '+' : '-'}${count}${pct !== 50 ? ` · ${pct}%` : ''}`;
+      accent = isReinforce ? COLORS[sim.playerFaction] : getMixColor(sim.playerFaction, target.owner);
+    }
 
     ctx.save();
-    ctx.font = '800 16px "Space Grotesk", Arial, sans-serif';
-    const textW = ctx.measureText(label).width;
-    const pillW = Math.max(44, textW + 18);
-    const pillH = 26;
+    ctx.translate(bx, by);
+    if (this.cameraRot) ctx.rotate(-this.cameraRot);
 
-    ctx.fillStyle = COLORS.black;
-    ctx.strokeStyle = isReinforce ? COLORS[sim.playerFaction] : COLORS.white;
-    ctx.lineWidth = 2.5;
+    ctx.font = '800 15px "Space Grotesk", Arial, sans-serif';
+    const textW = ctx.measureText(label).width;
+    const pillW = Math.max(54, textW + 22);
+    const pillH = 28;
+
+    ctx.fillStyle = 'rgba(8, 11, 22, 0.9)';
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(bx - pillW * 0.5, by - pillH * 0.5, pillW, pillH, 13);
+    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 14);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = COLORS.white;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, bx, by + 1);
+    ctx.fillText(label, 0, 1);
+    ctx.restore();
+  }
+
+  _drawUpgradePill(ctx, tower, pos) {
+    const cost = tower.upgradeCost || 18;
+    const nextTier = (tower.tier || 1) + 1;
+    const label = `▲ TIER ${nextTier === 3 ? 'III' : 'II'} · ${cost}`;
+    const pulse = 1 + Math.sin(this.time * 6) * 0.035;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    if (this.cameraRot) ctx.rotate(-this.cameraRot);
+    ctx.scale(pulse, pulse);
+
+    ctx.font = '800 13px "Space Grotesk", Arial, sans-serif';
+    const textW = ctx.measureText(label).width;
+    const pillW = Math.max(108, textW + 24);
+    const pillH = 30;
+
+    // Soft golden aura behind pill
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(255, 225, 110, 0.25)';
+    ctx.beginPath();
+    ctx.roundRect(-pillW * 0.5 - 4, -pillH * 0.5 - 4, pillW + 8, pillH + 8, 18);
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(14, 17, 32, 0.94)';
+    ctx.strokeStyle = '#FFF5A8';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 15);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFF5A8';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, 1);
+    ctx.restore();
+  }
+
+  _drawOverdriveVignette(ctx, faction, timeLeft) {
+    const ramp = getRamp(faction);
+    const pulse = 0.72 + Math.sin(this.time * 9) * 0.28;
+    const fade = Math.min(1, timeLeft / 1.0);
+    const w = this.width;
+    const h = this.height;
+    const grad = ctx.createRadialGradient(
+      w * 0.5,
+      h * 0.5,
+      Math.min(w, h) * 0.34,
+      w * 0.5,
+      h * 0.5,
+      Math.hypot(w, h) * 0.56
+    );
+    grad.addColorStop(0, 'rgba(0,0,0,0)');
+    grad.addColorStop(1, ramp.glow);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.28 * pulse * fade;
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
     ctx.restore();
   }
 }

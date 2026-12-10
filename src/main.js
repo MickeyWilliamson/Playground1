@@ -1,15 +1,17 @@
 /**
- * Primal Color — Application Entrypoint, Fixed-Timestep Loop & UI Glue
+ * Primal Color 2.0 — Application Entrypoint, Fixed-Timestep Loop & Floating Game UI Glue
  */
 
 import {
   AI_PERSONALITIES,
   COLORS,
+  FACTION_COLORS,
   FACTION_LABELS,
   SIM_CONFIG,
 } from './config.js';
 import { MAPS } from './sim/maps.js';
 import { GameSim } from './sim/gameSim.js';
+import { loadProgress, recordMatchResult } from './sim/progress.js';
 import { PointerController } from './input/pointerController.js';
 import { ParticleSystem } from './render/particles.js';
 import { CanvasRenderer } from './render/canvasRenderer.js';
@@ -22,25 +24,40 @@ const state = {
   mapId: MAPS[0].id,
   difficulty: 'normal',
   gameSpeed: 1,
+  sendFraction: 0.5,
+  rallyMode: false,
   screen: 'start', // 'start' | 'playing' | 'paused' | 'gameover'
   settingsOpenedFrom: 'start',
   sim: null,
   accumulator: 0,
   lastFrameTime: 0,
   toastTimer: null,
+  combatHeat: 0,
+  attractResetTimer: 0,
+  fireworkTimer: 0,
+  hintDismissed: false,
 };
 
 // DOM References
 const canvas = document.getElementById('game-canvas');
 const hudEl = document.getElementById('hud');
+const hudFactionDotEl = document.getElementById('hud-faction-dot');
 const hudMapNameEl = document.getElementById('hud-map-name');
 const hudTimerEl = document.getElementById('hud-timer');
+const momentumWrapEl = document.getElementById('momentum-wrap');
+const momentumFillEl = document.getElementById('momentum-fill');
+const momentumLabelEl = document.getElementById('momentum-label');
+
 const barRedEl = document.getElementById('bar-red');
 const barYellowEl = document.getElementById('bar-yellow');
 const barBlueEl = document.getElementById('bar-blue');
 const countRedEl = document.getElementById('count-red');
 const countYellowEl = document.getElementById('count-yellow');
 const countBlueEl = document.getElementById('count-blue');
+const chipRedEl = document.getElementById('chip-red');
+const chipYellowEl = document.getElementById('chip-yellow');
+const chipBlueEl = document.getElementById('chip-blue');
+
 const controlHintEl = document.getElementById('control-hint');
 const eventToastEl = document.getElementById('event-toast');
 
@@ -52,16 +69,23 @@ const colorPickerEl = document.getElementById('color-picker');
 const mapPickerEl = document.getElementById('map-picker');
 const difficultyPickerEl = document.getElementById('difficulty-picker');
 const speedPickerEl = document.getElementById('speed-picker');
+const ratioPickerEl = document.getElementById('ratio-picker');
 
 const btnPlay = document.getElementById('btn-play');
 const btnStartSettings = document.getElementById('btn-start-settings');
+const btnTitleMute = document.getElementById('btn-title-mute');
 const btnSpeed = document.getElementById('btn-speed');
 const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
+const btnRally = document.getElementById('btn-rally');
+const btnSelectAll = document.getElementById('btn-select-all');
+const btnMusicToggle = document.getElementById('btn-music-toggle');
+
 const btnCloseSettings = document.getElementById('btn-close-settings');
 const btnResume = document.getElementById('btn-resume');
 const btnRestartMatch = document.getElementById('btn-restart-match');
 const btnBackSetup = document.getElementById('btn-back-setup');
+const btnNextArena = document.getElementById('btn-next-arena');
 const btnRematch = document.getElementById('btn-rematch');
 const btnGameoverSetup = document.getElementById('btn-gameover-setup');
 
@@ -69,10 +93,13 @@ const sliderVolume = document.getElementById('slider-volume');
 const labelVolume = document.getElementById('label-volume');
 
 const gameoverBadgeEl = document.getElementById('gameover-badge');
+const gameoverNewbestEl = document.getElementById('gameover-newbest');
+const gameoverStarsEl = document.getElementById('gameover-stars');
 const gameoverTitleEl = document.getElementById('gameover-title');
 const gameoverSubEl = document.getElementById('gameover-sub');
 const statTimeEl = document.getElementById('stat-time');
 const statCapturesEl = document.getElementById('stat-captures');
+const statUpgradesEl = document.getElementById('stat-upgrades');
 const statClashesEl = document.getElementById('stat-clashes');
 const cpuRevealEl = document.getElementById('cpu-reveal');
 
@@ -80,17 +107,55 @@ const cpuRevealEl = document.getElementById('cpu-reveal');
 const particles = new ParticleSystem();
 const renderer = new CanvasRenderer(canvas, particles);
 const audio = new SynthAudio();
+
 const pointer = new PointerController(
   canvas,
   () => (state.screen === 'playing' ? state.sim : null),
   (cx, cy) => renderer.screenToArena(cx, cy),
   {
-    onSelectAdd: (chainCount) => audio.playSelectTick(chainCount),
+    onSelectAdd: (chainCount, tower) => {
+      audio.unlock();
+      audio.playSelectTick(chainCount, tower?.x, state.sim?.arenaWidth);
+    },
+    onCancel: () => {
+      audio.playCancel();
+    },
+    onUpgrade: () => {
+      // Upgrade audio & particles are driven by sim 'upgrade' event
+    },
+    onRallySet: () => {
+      if (state.rallyMode) {
+        state.rallyMode = false;
+        pointer.setRallyMode(false);
+        updateRallyUI();
+      }
+    },
+    onRatioChange: (frac) => {
+      state.sendFraction = frac;
+      updateRatioUI();
+      audio.playUiClick();
+    },
+    getScreenUpVector: () => renderer.getScreenUpVector(),
   }
 );
 
 function setAccentColor(faction) {
-  document.documentElement.style.setProperty('--accent', COLORS[faction] || COLORS.red);
+  const root = document.documentElement.style;
+  const ramp = FACTION_COLORS?.[faction];
+  root.setProperty('--accent', COLORS[faction] || COLORS.red);
+  root.setProperty(
+    '--accent-glow',
+    ramp?.glow ||
+      (faction === 'yellow'
+        ? 'rgba(255, 217, 26, 0.42)'
+        : faction === 'blue'
+          ? 'rgba(26, 140, 255, 0.45)'
+          : 'rgba(255, 51, 71, 0.45)')
+  );
+  root.setProperty('--accent-fg', faction === 'yellow' ? '#070912' : '#FFFFFF');
+  if (hudFactionDotEl) {
+    hudFactionDotEl.style.background = COLORS[faction] || COLORS.red;
+  }
 }
 
 function formatTime(seconds) {
@@ -103,7 +168,6 @@ function formatTime(seconds) {
 function showToast(text, accentColor = COLORS.white) {
   eventToastEl.textContent = text;
   eventToastEl.style.borderColor = accentColor;
-  eventToastEl.style.boxShadow = `4px 4px 0 ${accentColor}`;
   eventToastEl.classList.remove('hidden');
   clearTimeout(state.toastTimer);
   state.toastTimer = setTimeout(() => {
@@ -111,56 +175,107 @@ function showToast(text, accentColor = COLORS.white) {
   }, 2400);
 }
 
+function getSavedMapStats(progress, mapId, difficulty) {
+  if (!progress) return { stars: 0, bestTime: null };
+  const mapRec = progress.maps?.[mapId];
+  const byDiff = mapRec?.difficulties?.[difficulty];
+  if (byDiff) {
+    return {
+      stars: Number(byDiff.stars) || 0,
+      bestTime: typeof byDiff.bestTimeSec === 'number' ? byDiff.bestTimeSec : null,
+    };
+  }
+  if (mapRec && (mapRec.bestStars || mapRec.bestTimeSec != null)) {
+    return {
+      stars: Number(mapRec.bestStars) || 0,
+      bestTime: typeof mapRec.bestTimeSec === 'number' ? mapRec.bestTimeSec : null,
+    };
+  }
+  return { stars: 0, bestTime: null };
+}
+
 /**
- * Generates geometric SVG mini-map thumbnails for the 3 arenas on the Start screen.
+ * Generates sleek widescreen geometric mini-map SVG cards for the 6-arena carousel.
  */
 function buildMapPicker() {
   mapPickerEl.innerHTML = '';
-  const slotColors = [COLORS.red, COLORS.yellow, COLORS.blue];
+  const progress = loadProgress();
+  const others = ['red', 'yellow', 'blue'].filter((f) => f !== state.playerFaction);
+  const slotColors = [COLORS[state.playerFaction], COLORS[others[0]], COLORS[others[1]]];
 
   MAPS.forEach((m) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `map-card${m.id === state.mapId ? ' active' : ''}`;
+    btn.className = `arena-card${m.id === state.mapId ? ' active' : ''}`;
     btn.dataset.mapId = m.id;
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', String(m.id === state.mapId));
 
-    const obsSvg = m.obstacles
+    const aw = m.arenaWidth || 1600;
+    const ah = m.arenaHeight || 960;
+    const sx = 160 / aw;
+    const sy = 96 / ah;
+
+    const obsSvg = (m.obstacles || [])
       .map(
         (o) =>
-          `<line x1="${o.ax / 10}" y1="${o.ay / 10}" x2="${o.bx / 10}" y2="${o.by / 10}" stroke="#9A9A9A" stroke-width="5" stroke-linecap="round" />`
+          `<line x1="${(o.ax * sx).toFixed(1)}" y1="${(o.ay * sy).toFixed(1)}" x2="${(o.bx * sx).toFixed(1)}" y2="${(o.by * sy).toFixed(1)}" stroke="#6F7D9B" stroke-width="4.2" stroke-linecap="round" opacity="0.82" />`
       )
       .join('');
 
-    const towerSvg = m.towers
+    const towerSvg = (m.towers || [])
       .map((t) => {
-        const fill = t.slot !== null ? slotColors[t.slot] : '#808080';
-        const r = t.slot !== null ? 5.2 : 4.2;
-        return `<circle cx="${t.x / 10}" cy="${t.y / 10}" r="${r}" fill="${fill}" />`;
+        const cx = (t.x * sx).toFixed(1);
+        const cy = (t.y * sy).toFixed(1);
+        const fill = t.slot !== null && t.slot !== undefined ? slotColors[t.slot] : '#7B87A0';
+        const r = t.slot !== null && t.slot !== undefined ? 5.2 : 4.1;
+        const arch = t.archetype || 'forge';
+        if (arch === 'prism') {
+          const x = Number(cx);
+          const y = Number(cy);
+          return `<polygon points="${x},${(y - r * 1.15).toFixed(1)} ${(x + r * 1.08).toFixed(1)},${(y + r * 0.85).toFixed(1)} ${(x - r * 1.08).toFixed(1)},${(y + r * 0.85).toFixed(1)}" fill="${fill}" />`;
+        }
+        if (arch === 'bastion') {
+          const x = Number(cx);
+          const y = Number(cy);
+          return `<rect x="${(x - r * 0.92).toFixed(1)}" y="${(y - r * 0.92).toFixed(1)}" width="${(r * 1.84).toFixed(1)}" height="${(r * 1.84).toFixed(1)}" rx="1.6" fill="${fill}" />`;
+        }
+        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" />`;
       })
       .join('');
 
+    const saved = getSavedMapStats(progress, m.id, state.difficulty);
+    const starsHtml = [1, 2, 3]
+      .map((n) => `<span class="${n <= saved.stars ? 'lit' : ''}">★</span>`)
+      .join('');
+    const metaRight = saved.bestTime != null ? formatTime(saved.bestTime) : m.difficultyTag || '';
+
     btn.innerHTML = `
-      <svg class="map-preview-svg" viewBox="0 0 100 100" aria-hidden="true">
+      <svg class="arena-preview-svg" viewBox="0 0 160 96" aria-hidden="true">
         ${obsSvg}
         ${towerSvg}
       </svg>
-      <span class="map-card-name">${m.name}</span>
-      <span class="map-card-meta">${m.subtitle}</span>
+      <span class="arena-card-name">${m.name}</span>
+      <span class="arena-card-foot">
+        <span class="arena-stars" aria-label="${saved.stars} stars">${starsHtml}</span>
+        <span class="arena-tag">${metaRight}</span>
+      </span>
     `;
 
     btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
       state.mapId = m.id;
       updateMapSelectionUI();
-      createPreviewSim();
+      createAttractSim();
+      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     });
     mapPickerEl.appendChild(btn);
   });
 }
 
 function updateMapSelectionUI() {
-  mapPickerEl.querySelectorAll('.map-card').forEach((card) => {
+  mapPickerEl.querySelectorAll('.arena-card').forEach((card) => {
     const active = card.dataset.mapId === state.mapId;
     card.classList.toggle('active', active);
     card.setAttribute('aria-checked', String(active));
@@ -169,15 +284,19 @@ function updateMapSelectionUI() {
 
 function updateColorSelectionUI() {
   setAccentColor(state.playerFaction);
-  colorPickerEl.querySelectorAll('.color-btn').forEach((btn) => {
+  colorPickerEl.querySelectorAll('.faction-orb').forEach((btn) => {
     const active = btn.dataset.color === state.playerFaction;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-checked', String(active));
   });
+  // Update player highlight chip in HUD
+  chipRedEl.classList.toggle('is-player', state.playerFaction === 'red');
+  chipYellowEl.classList.toggle('is-player', state.playerFaction === 'yellow');
+  chipBlueEl.classList.toggle('is-player', state.playerFaction === 'blue');
 }
 
 function updateDifficultySelectionUI() {
-  difficultyPickerEl.querySelectorAll('.seg-btn').forEach((btn) => {
+  difficultyPickerEl.querySelectorAll('.diff-chip').forEach((btn) => {
     const active = btn.dataset.difficulty === state.difficulty;
     btn.classList.toggle('active', active);
     btn.setAttribute('aria-checked', String(active));
@@ -191,27 +310,84 @@ function updateSpeedUI() {
   });
 }
 
-function createPreviewSim() {
-  // Renders the chosen map live behind the start screen (orbiting idle preview)
+function updateRatioUI() {
+  ratioPickerEl.querySelectorAll('.ratio-btn').forEach((btn) => {
+    const active = Math.abs(Number(btn.dataset.ratio) - state.sendFraction) < 0.05;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+
+function updateRallyUI() {
+  btnRally.classList.toggle('active', state.rallyMode);
+  btnRally.setAttribute('aria-pressed', String(state.rallyMode));
+}
+
+function updateMuteUI() {
+  btnMute.classList.toggle('muted', audio.muted);
+  btnTitleMute.classList.toggle('muted', audio.muted);
+}
+
+/**
+ * Spawns a REAL live 3-way AI-vs-AI skirmish behind the Title Screen so the arena
+ * fills 100% of the screen with glowing comet streams, clashes & Resonance Pools!
+ */
+function createAttractSim() {
   particles.clear();
-  state.sim = new GameSim({
+  renderer.clearTransientVisuals();
+  renderer.setMode('start');
+  state.attractResetTimer = 0;
+
+  const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
+  const minWarmup = 260; // ~4.3s simulated so AIs are launching & clashing
+  const maxWarmup = 540; // ~9s cap so startup stays snappy
+  const particleStart = 180;
+
+  const sim = new GameSim({
     playerFaction: state.playerFaction,
     mapId: state.mapId,
-    difficulty: state.difficulty,
+    difficulty: 'hard',
+    aiControlsPlayer: true,
   });
-  // Keep preview peaceful (disable AI while on setup screen)
-  state.sim.ai.step = () => {};
+
+  for (let t = 0; t < maxWarmup; t++) {
+    if (sim.status !== 'playing') break;
+    sim.step(fixedDt);
+    const events = sim.drainEvents();
+    if (t >= particleStart) {
+      if (events.length > 0) particles.ingestEvents(events, null);
+      particles.step(fixedDt);
+    }
+    if (t >= minWarmup && t % 15 === 0) {
+      let inTransit = 0;
+      for (let i = 0; i < sim.troops.length; i++) {
+        if (sim.troops[i].alive && sim.troops[i].state === 'transit') inTransit++;
+      }
+      if (inTransit >= 14) break;
+    }
+  }
+
+  state.sim = sim;
 }
 
 function startMatch() {
+  audio.unlock();
+  audio.playUiClick();
   particles.clear();
+  renderer.clearTransientVisuals();
   pointer.reset();
+  state.rallyMode = false;
+  pointer.setRallyMode(false);
+  pointer.setSendFraction(state.sendFraction);
+
   state.sim = new GameSim({
     playerFaction: state.playerFaction,
     mapId: state.mapId,
     difficulty: state.difficulty,
   });
   state.accumulator = 0;
+  state.combatHeat = 0;
+  state.fireworkTimer = 0;
   state.screen = 'playing';
 
   hudMapNameEl.textContent = state.sim.mapDef.name;
@@ -219,30 +395,47 @@ function startMatch() {
   screenStartEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
-  controlHintEl.classList.remove('hidden');
-  controlHintEl.style.opacity = '1';
 
+  if (!state.hintDismissed) {
+    controlHintEl.classList.remove('hidden');
+    controlHintEl.style.opacity = '1';
+  } else {
+    controlHintEl.classList.add('hidden');
+  }
+
+  updateColorSelectionUI();
+  updateRatioUI();
+  updateRallyUI();
+  renderer.setMode('playing');
   renderer.resize();
+  audio.setAmbientActive(true, 0.15);
   syncHud();
 }
 
 function openStartScreen() {
   pointer.reset();
+  state.rallyMode = false;
   state.screen = 'start';
+  audio.setAmbientActive(false, 0);
   hudEl.classList.add('hidden');
   controlHintEl.classList.add('hidden');
+  eventToastEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
   screenStartEl.classList.remove('hidden');
-  createPreviewSim();
+  buildMapPicker();
+  createAttractSim();
   renderer.resize();
 }
 
 function openSettings(from) {
+  audio.unlock();
+  audio.playUiClick();
   state.settingsOpenedFrom = from;
   if (from === 'playing') {
     state.screen = 'paused';
     pointer.reset();
+    audio.setAmbientActive(false, 0);
   }
   const inMatch = from === 'playing';
   btnResume.classList.toggle('hidden', !inMatch);
@@ -252,39 +445,83 @@ function openSettings(from) {
 }
 
 function closeSettings() {
+  if (screenSettingsEl.classList.contains('hidden')) return;
+  audio.playUiClick();
   screenSettingsEl.classList.add('hidden');
   if (state.settingsOpenedFrom === 'playing') {
     state.screen = 'playing';
     state.lastFrameTime = performance.now();
+    audio.setAmbientActive(true, state.combatHeat);
   }
 }
 
 function showGameOver() {
   state.screen = 'gameover';
   pointer.reset();
+  audio.setAmbientActive(false, 0);
   controlHintEl.classList.add('hidden');
+  renderer.setMode('gameover');
 
   const isWin = state.sim.status === 'victory';
+  const stars = isWin && typeof state.sim.computeStars === 'function' ? state.sim.computeStars() : 0;
+
+  const rec = recordMatchResult({
+    mapId: state.mapId,
+    difficulty: state.difficulty,
+    victory: isWin,
+    stars,
+    elapsedSec: state.sim.elapsed,
+    captures: state.sim.stats.capturesByPlayer || 0,
+    upgrades: state.sim.stats.upgradesByPlayer || 0,
+    overdrives: state.sim.stats.overdrivesByPlayer || 0,
+  });
+
   gameoverBadgeEl.textContent = isWin ? 'VICTORY' : 'DEFEAT';
-  gameoverBadgeEl.style.background = isWin ? COLORS[state.playerFaction] : COLORS.gray;
+  gameoverBadgeEl.style.background = isWin ? COLORS[state.playerFaction] : COLORS.neutral;
+  gameoverBadgeEl.style.color =
+    isWin && state.playerFaction === 'yellow' ? '#070912' : '#FFFFFF';
+  gameoverNewbestEl.classList.toggle('hidden', !(isWin && rec?.isNewBest));
+
+  gameoverStarsEl.classList.toggle('hidden', !isWin);
+  gameoverStarsEl.querySelectorAll('.star').forEach((el, idx) => {
+    el.classList.toggle('earned', idx < stars);
+  });
+
   gameoverTitleEl.textContent = isWin ? 'ARENA CONQUERED' : 'OUTMANEUVERED';
   gameoverSubEl.textContent = isWin
     ? 'All rival towers and active troops have been eliminated.'
     : 'Your last tower and in-flight forces fell.';
 
   statTimeEl.textContent = formatTime(state.sim.elapsed);
-  statCapturesEl.textContent = String(state.sim.stats.capturesByPlayer);
-  statClashesEl.textContent = String(state.sim.stats.clashes);
+  statCapturesEl.textContent = String(state.sim.stats.capturesByPlayer || 0);
+  statUpgradesEl.textContent = String(state.sim.stats.upgradesByPlayer || 0);
+  statClashesEl.textContent = String(state.sim.stats.clashes || 0);
 
   // Reveal the two randomized CPU personalities
   cpuRevealEl.innerHTML = '';
-  for (const [fac, persId] of Object.entries(state.sim.cpuPersonalities)) {
+  for (const [fac, persId] of Object.entries(state.sim.cpuPersonalities || {})) {
     const pill = document.createElement('span');
     pill.className = 'cpu-pill';
     pill.style.borderColor = COLORS[fac];
     const pLabel = AI_PERSONALITIES[persId]?.label || persId;
     pill.textContent = `${FACTION_LABELS[fac]} CPU · ${pLabel}`;
     cpuRevealEl.appendChild(pill);
+  }
+
+  // Show NEXT ARENA CTA on victory if there's another map in sequence
+  const curIdx = MAPS.findIndex((m) => m.id === state.mapId);
+  const hasNext = isWin && curIdx >= 0 && curIdx < MAPS.length - 1;
+  btnNextArena.classList.toggle('hidden', !hasNext);
+  btnRematch.classList.toggle('modal-primary', !hasNext);
+  btnRematch.classList.toggle('play-cta', !hasNext);
+  btnRematch.classList.toggle('glass-btn', hasNext);
+
+  if (isWin) {
+    particles.spawnVictoryFireworks(
+      state.sim.arenaWidth || 1600,
+      state.sim.arenaHeight || 960,
+      COLORS[state.playerFaction]
+    );
   }
 
   screenGameoverEl.classList.remove('hidden');
@@ -308,37 +545,127 @@ function syncHud() {
   countYellowEl.textContent = `${y}`;
   countBlueEl.textContent = `${b}`;
 
-  if (state.sim.stats.wavesSentByPlayer > 0 && !controlHintEl.classList.contains('hidden')) {
+  chipRedEl.classList.toggle('eliminated', summary.red.towers === 0 && r === 0);
+  chipYellowEl.classList.toggle('eliminated', summary.yellow.towers === 0 && y === 0);
+  chipBlueEl.classList.toggle('eliminated', summary.blue.towers === 0 && b === 0);
+
+  // Sync Prism Momentum / Overdrive Meter
+  const pm = state.sim.momentum?.[state.playerFaction];
+  if (pm) {
+    if (pm.overdriveLeft > 0) {
+      const pct = Math.max(0, Math.min(100, (pm.overdriveLeft / 6.0) * 100));
+      momentumFillEl.style.width = `${pct}%`;
+      momentumLabelEl.textContent = `OVERDRIVE ${pm.overdriveLeft.toFixed(1)}s`;
+      momentumWrapEl.classList.add('overdrive');
+    } else {
+      const val = Math.max(0, Math.min(100, Math.round(pm.value || 0)));
+      momentumFillEl.style.width = `${val}%`;
+      momentumLabelEl.textContent = `PRISM ${val}%`;
+      momentumWrapEl.classList.remove('overdrive');
+    }
+  }
+
+  // Auto-dismiss first-wave control hint after first command
+  if (
+    !state.hintDismissed &&
+    ((state.sim.stats.wavesSentByPlayer || 0) > 0 || (state.sim.stats.upgradesByPlayer || 0) > 0) &&
+    !controlHintEl.classList.contains('hidden')
+  ) {
+    state.hintDismissed = true;
     controlHintEl.style.opacity = '0';
     setTimeout(() => {
-      if (state.sim && state.sim.stats.wavesSentByPlayer > 0) {
-        controlHintEl.classList.add('hidden');
-      }
-    }, 320);
+      controlHintEl.classList.add('hidden');
+    }, 340);
   }
 }
 
-// Event Wiring
-colorPickerEl.querySelectorAll('.color-btn').forEach((btn) => {
+function handleMatchEvents(events) {
+  particles.ingestEvents(events, state.playerFaction);
+  audio.ingestEvents(events, state.playerFaction, state.sim?.arenaWidth || 1600);
+
+  for (let i = 0; i < events.length; i++) {
+    const ev = events[i];
+    if (ev.type === 'clash') {
+      state.combatHeat = Math.min(1, state.combatHeat + 0.035);
+    } else if (ev.type === 'capture') {
+      state.combatHeat = Math.min(1, state.combatHeat + 0.22);
+      renderer.addShake(ev.newOwner === state.playerFaction ? 0.36 : 0.18);
+    } else if (ev.type === 'upgrade') {
+      if (ev.faction === state.playerFaction) renderer.addShake(0.22);
+    } else if (ev.type === 'launch') {
+      if (ev.faction === state.playerFaction && (ev.chainLength || 1) >= 3) {
+        renderer.addShake(0.14);
+      }
+    } else if (ev.type === 'overdrive_start') {
+      renderer.addShake(ev.faction === state.playerFaction ? 0.55 : 0.25);
+      if (ev.faction === state.playerFaction) {
+        showToast('PRISM OVERDRIVE!', COLORS[ev.faction]);
+      } else {
+        showToast(`${FACTION_LABELS[ev.faction]} OVERDRIVE!`, COLORS[ev.faction]);
+      }
+    } else if (ev.type === 'eliminated' && ev.faction !== state.playerFaction) {
+      renderer.addShake(0.58);
+      showToast(`${FACTION_LABELS[ev.faction]} Eliminated!`, COLORS[ev.faction]);
+    } else if (ev.type === 'game_over') {
+      showGameOver();
+    }
+  }
+}
+
+// =========================================================================
+// EVENT WIRING
+// =========================================================================
+colorPickerEl.querySelectorAll('.faction-orb').forEach((btn) => {
   btn.addEventListener('click', () => {
+    audio.unlock();
     state.playerFaction = btn.dataset.color;
+    audio.playOrbSelect(state.playerFaction);
     updateColorSelectionUI();
-    createPreviewSim();
+    buildMapPicker();
+    createAttractSim();
   });
 });
 
-difficultyPickerEl.querySelectorAll('.seg-btn').forEach((btn) => {
+difficultyPickerEl.querySelectorAll('.diff-chip').forEach((btn) => {
   btn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
     state.difficulty = btn.dataset.difficulty;
     updateDifficultySelectionUI();
+    buildMapPicker();
   });
 });
 
 speedPickerEl.querySelectorAll('.mini-seg-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
     state.gameSpeed = Number(btn.dataset.speed) || 1;
     updateSpeedUI();
   });
+});
+
+ratioPickerEl.querySelectorAll('.ratio-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    state.sendFraction = Number(btn.dataset.ratio) || 0.5;
+    pointer.setSendFraction(state.sendFraction);
+    updateRatioUI();
+  });
+});
+
+btnRally.addEventListener('click', () => {
+  audio.unlock();
+  audio.playUiClick();
+  state.rallyMode = !state.rallyMode;
+  pointer.setRallyMode(state.rallyMode);
+  updateRallyUI();
+});
+
+btnSelectAll.addEventListener('click', () => {
+  audio.unlock();
+  pointer.selectAllFriendly();
 });
 
 btnPlay.addEventListener('click', startMatch);
@@ -351,42 +678,127 @@ btnBackSetup.addEventListener('click', openStartScreen);
 btnRematch.addEventListener('click', startMatch);
 btnGameoverSetup.addEventListener('click', openStartScreen);
 
+btnNextArena.addEventListener('click', () => {
+  const curIdx = MAPS.findIndex((m) => m.id === state.mapId);
+  if (curIdx >= 0 && curIdx < MAPS.length - 1) {
+    state.mapId = MAPS[curIdx + 1].id;
+  }
+  startMatch();
+});
+
+// Clicking dimmed backdrop outside modal closes Settings cleanly (QA P2 fix)
+screenSettingsEl.addEventListener('click', (e) => {
+  if (e.target === screenSettingsEl) {
+    closeSettings();
+  }
+});
+
 btnSpeed.addEventListener('click', () => {
+  audio.unlock();
+  audio.playUiClick();
   const idx = SPEEDS.indexOf(state.gameSpeed);
   state.gameSpeed = SPEEDS[(idx + 1) % SPEEDS.length];
   updateSpeedUI();
 });
 
-btnMute.addEventListener('click', () => {
+function toggleMute() {
+  audio.unlock();
   audio.setMuted(!audio.muted);
-  btnMute.classList.toggle('muted', audio.muted);
+  updateMuteUI();
+  if (!audio.muted) audio.playUiClick();
+}
+
+btnMute.addEventListener('click', toggleMute);
+btnTitleMute.addEventListener('click', toggleMute);
+
+btnMusicToggle.addEventListener('click', () => {
+  audio.unlock();
+  const next = !audio.musicEnabled;
+  audio.setMusicEnabled(next);
+  btnMusicToggle.classList.toggle('active', next);
+  btnMusicToggle.setAttribute('aria-pressed', String(next));
+  btnMusicToggle.textContent = next ? 'ON' : 'OFF';
+  audio.playUiClick();
 });
 
 sliderVolume.addEventListener('input', () => {
+  audio.unlock();
   const pct = Number(sliderVolume.value);
   labelVolume.textContent = `${pct}%`;
   audio.setVolume(pct / 100);
   if (pct > 0 && audio.muted) {
     audio.setMuted(false);
-    btnMute.classList.remove('muted');
+    updateMuteUI();
   }
 });
 
+window.addEventListener('pointermove', (e) => {
+  renderer.setCursorScreen(e.clientX, e.clientY);
+});
+
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') {
-    if (state.screen === 'playing') openSettings('playing');
-    else if (state.screen === 'paused') closeSettings();
-  } else if ((e.key === 'm' || e.key === 'M') && state.screen === 'playing') {
-    audio.setMuted(!audio.muted);
-    btnMute.classList.toggle('muted', audio.muted);
-  } else if ((e.key === 'r' || e.key === 'R') && state.screen === 'playing') {
+  // Escape ALWAYS closes Settings modal (from BOTH Start screen & active match — QA P2 fix)
+  if (e.key === 'Escape') {
+    if (!screenSettingsEl.classList.contains('hidden')) {
+      closeSettings();
+      return;
+    }
+    if (state.screen === 'playing') {
+      openSettings('playing');
+      return;
+    }
+  }
+
+  if (e.key === 'p' || e.key === 'P') {
+    if (!screenSettingsEl.classList.contains('hidden')) closeSettings();
+    else if (state.screen === 'playing') openSettings('playing');
+    return;
+  }
+
+  if (state.screen !== 'playing') return;
+
+  if (e.key === 'm' || e.key === 'M') {
+    toggleMute();
+  } else if (e.key === '1') {
+    state.sendFraction = 0.5;
+    pointer.setSendFraction(0.5);
+    updateRatioUI();
+    audio.playUiClick();
+  } else if (e.key === '2') {
+    state.sendFraction = 0.75;
+    pointer.setSendFraction(0.75);
+    updateRatioUI();
+    audio.playUiClick();
+  } else if (e.key === '3') {
+    state.sendFraction = 1.0;
+    pointer.setSendFraction(1.0);
+    updateRatioUI();
+    audio.playUiClick();
+  } else if (e.key === 'a' || e.key === 'A') {
+    pointer.selectAllFriendly();
+  } else if (e.key === 'u' || e.key === 'U') {
+    pointer.upgradeSelectedOrHovered();
+  } else if (e.key === 'q' || e.key === 'Q' || e.key === 'Tab') {
+    e.preventDefault();
+    state.rallyMode = !state.rallyMode;
+    pointer.setRallyMode(state.rallyMode);
+    updateRallyUI();
+    audio.playUiClick();
+  } else if (e.key === 'R' && e.shiftKey) {
+    // Require Shift+R so accidental bare 'r' press never nukes a match (QA P2 fix)
     startMatch();
   }
 });
 
+document.addEventListener('visibilitychange', () => {
+  audio.handleVisibilityChange(document.hidden);
+});
+
 window.addEventListener('resize', () => renderer.resize());
 
-// Main 60Hz Fixed-Timestep Loop
+// =========================================================================
+// MAIN 60Hz FIXED-TIMESTEP LOOP
+// =========================================================================
 function frame(now) {
   if (!state.lastFrameTime) state.lastFrameTime = now;
   const rawDt = Math.min(0.05, Math.max(0, (now - state.lastFrameTime) / 1000));
@@ -394,7 +806,7 @@ function frame(now) {
 
   if (state.screen === 'playing' && state.sim) {
     state.accumulator += rawDt * state.gameSpeed;
-    const fixedDt = SIM_CONFIG.fixedDt;
+    const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
 
     let substeps = 0;
     while (state.accumulator >= fixedDt && substeps < 6) {
@@ -404,33 +816,59 @@ function frame(now) {
 
       const events = state.sim.drainEvents();
       if (events.length > 0) {
-        particles.ingestEvents(events);
-        audio.ingestEvents(events, state.playerFaction);
-
-        for (let i = 0; i < events.length; i++) {
-          const ev = events[i];
-          if (ev.type === 'eliminated' && ev.faction !== state.playerFaction) {
-            showToast(`${FACTION_LABELS[ev.faction]} Eliminated!`, COLORS[ev.faction]);
-          } else if (ev.type === 'game_over') {
-            showGameOver();
-          }
-        }
+        handleMatchEvents(events);
       }
     }
 
+    state.combatHeat = Math.max(0, state.combatHeat - rawDt * 0.22);
+    audio.setAmbientActive(state.screen === 'playing', state.combatHeat);
     particles.step(rawDt * state.gameSpeed);
     syncHud();
   } else if (state.screen === 'start' && state.sim) {
-    // Gentle idle orbit preview behind the setup modal
-    state.sim.step(Math.min(rawDt, SIM_CONFIG.fixedDt));
-    state.sim.drainEvents();
+    // Live full-bleed 3-way AI skirmish behind Title Screen
+    if (state.sim.status === 'playing') {
+      state.accumulator += rawDt;
+      const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
+      let substeps = 0;
+      while (state.accumulator >= fixedDt && substeps < 3) {
+        state.sim.step(fixedDt);
+        state.accumulator -= fixedDt;
+        substeps++;
+        const events = state.sim.drainEvents();
+        if (events.length > 0) {
+          particles.ingestEvents(events, null);
+        }
+      }
+    } else {
+      state.attractResetTimer += rawDt;
+      if (state.attractResetTimer > 2.2) {
+        createAttractSim();
+      }
+    }
+    particles.step(rawDt);
   } else if (state.screen === 'gameover') {
     particles.step(rawDt);
+    if (state.sim?.status === 'victory') {
+      state.fireworkTimer += rawDt;
+      if (state.fireworkTimer >= 0.78) {
+        state.fireworkTimer = 0;
+        particles.spawnVictoryFireworks(
+          state.sim.arenaWidth || 1600,
+          state.sim.arenaHeight || 960,
+          COLORS[state.playerFaction]
+        );
+      }
+    }
   }
 
-  const dragState = state.screen === 'playing' ? pointer.getDragVisualState() : null;
-  renderer.render(state.sim, dragState, rawDt);
+  const inputState =
+    state.screen === 'playing'
+      ? typeof pointer.getInputVisualState === 'function'
+        ? pointer.getInputVisualState()
+        : pointer.getDragVisualState()
+      : null;
 
+  renderer.render(state.sim, inputState, rawDt);
   requestAnimationFrame(frame);
 }
 
@@ -439,6 +877,9 @@ buildMapPicker();
 updateColorSelectionUI();
 updateDifficultySelectionUI();
 updateSpeedUI();
-createPreviewSim();
+updateRatioUI();
+updateRallyUI();
+updateMuteUI();
+createAttractSim();
 renderer.resize();
 requestAnimationFrame(frame);
