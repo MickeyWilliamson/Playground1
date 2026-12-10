@@ -1,15 +1,23 @@
 /**
- * Primal Color — Spatial Hash Grid & Deterministic 1-for-1 Combat
+ * Primal Color 2.0 — Spatial Hash Grid & Deterministic 1-for-1 Combat
  *
  * Rules:
- * - Opposing troops colliding anywhere (mid-field or around a tower) trade 1-for-1.
- * - Defending troops orbiting their home tower receive a deterministic +20% defense
- *   bonus: every 5th incoming hit on that tower is absorbed by the tower shield
- *   (only the attacker dies; defender survives).
- * - Every clash emits a secondary-color mix event (Orange, Green, Purple, or White).
+ * - Opposing troops colliding anywhere trade 1-for-1.
+ * - Defending troops orbiting their home tower receive archetype/tier/Overdrive
+ *   deterministic shield absorption (e.g., Forge 1/5..1/4, Prism 1/8..1/6, Bastion 1/3..1/2).
+ * - Clashes inside an active Green ("Verdant Ward") Chromatic Resonance Zone
+ *   deflect every 3rd lethal hit (+33% survivability).
+ * - Primary-vs-primary clashes feed the Chromatic Resonance Zone cluster accumulator
+ *   and award Momentum to the scoring faction(s).
  */
 
-import { SIM_CONFIG, getMixColor } from '../config.js';
+import {
+  RESONANCE_ZONES,
+  SIM_CONFIG,
+  getMixColor,
+  getSecondaryId,
+  getTowerTierConfig,
+} from '../config.js';
 
 export class SpatialHash {
   constructor(cellSize = SIM_CONFIG.spatialCellSize) {
@@ -23,7 +31,7 @@ export class SpatialHash {
   }
 
   _key(cx, cy) {
-    return (cx << 16) ^ cy;
+    return (cx + 4096) * 8192 + (cy + 4096);
   }
 
   insert(troop) {
@@ -57,12 +65,42 @@ export class SpatialHash {
 }
 
 /**
+ * Returns the effective shield absorption interval for a tower (lower = stronger defense).
+ * Overdrive strengthens a faction's tower shields by 1 step (minimum 1/2).
+ */
+export function getTowerShieldInterval(sim, tower) {
+  const tierCfg = getTowerTierConfig(tower.archetype, tower.tier);
+  let interval = tierCfg.shieldInterval || SIM_CONFIG.defenseShieldInterval;
+  if (tower.owner !== 'neutral' && sim.momentum?.[tower.owner]?.overdriveLeft > 0) {
+    interval = Math.max(2, interval - 1);
+  }
+  return interval;
+}
+
+/**
+ * Finds the first active Green ("Verdant Ward") zone covering point (x, y), or null.
+ */
+function findGreenZoneAt(zones, x, y) {
+  if (!zones || zones.length === 0) return null;
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i];
+    if (z.type !== 'green') continue;
+    const dx = x - z.x;
+    const dy = y - z.y;
+    if (dx * dx + dy * dy <= z.radius * z.radius) {
+      return z;
+    }
+  }
+  return null;
+}
+
+/**
  * Resolves all troop-vs-troop collisions for one simulation step.
  */
 export function resolveTroopCombat(sim, spatialHash) {
-  const { troops, towersById } = sim;
+  const { troops, towersById, zones } = sim;
   const colDistSq = SIM_CONFIG.collisionDistance * SIM_CONFIG.collisionDistance;
-  const shieldInterval = SIM_CONFIG.defenseShieldInterval;
+  const greenDeflectInterval = RESONANCE_ZONES.green.deflectInterval; // 3
 
   for (let i = 0; i < troops.length; i++) {
     const a = troops[i];
@@ -77,30 +115,58 @@ export function resolveTroopCombat(sim, spatialHash) {
       const dy = a.y - b.y;
       if (dx * dx + dy * dy > colDistSq) continue;
 
-      // Determine if one troop is an orbiting defender of a home tower
       const aDefending = a.state === 'orbiting' && a.towerId != null;
       const bDefending = b.state === 'orbiting' && b.towerId != null;
 
       let aDies = true;
       let bDies = true;
       let shieldTower = null;
+      let recoilTower = null;
 
       if (aDefending && !bDefending) {
         const tower = towersById.get(a.towerId);
         if (tower && tower.owner === a.owner) {
+          recoilTower = tower;
           tower.defenseHitCounter += 1;
-          if (tower.defenseHitCounter % shieldInterval === 0) {
-            aDies = false; // Tower defense shield absorbs the attacker!
+          const interval = getTowerShieldInterval(sim, tower);
+          if (tower.defenseHitCounter % interval === 0) {
+            aDies = false;
             shieldTower = tower;
           }
         }
       } else if (bDefending && !aDefending) {
         const tower = towersById.get(b.towerId);
         if (tower && tower.owner === b.owner) {
+          recoilTower = tower;
           tower.defenseHitCounter += 1;
-          if (tower.defenseHitCounter % shieldInterval === 0) {
+          const interval = getTowerShieldInterval(sim, tower);
+          if (tower.defenseHitCounter % interval === 0) {
             bDies = false;
             shieldTower = tower;
+          }
+        }
+      }
+
+      const mx = (a.x + b.x) * 0.5;
+      const my = (a.y + b.y) * 0.5;
+
+      // Green "Verdant Ward" Resonance Zone: deflect every 3rd lethal hit inside zone
+      let deflected = false;
+      const greenZone = findGreenZoneAt(zones, mx, my);
+      if (greenZone) {
+        if (aDies) {
+          greenZone.deflectCounter = (greenZone.deflectCounter || 0) + 1;
+          if (greenZone.deflectCounter % greenDeflectInterval === 0) {
+            aDies = false;
+            deflected = true;
+          }
+        }
+        // Only deflect at most one troop per clash so clashes always progress
+        if (bDies && !deflected) {
+          greenZone.deflectCounter = (greenZone.deflectCounter || 0) + 1;
+          if (greenZone.deflectCounter % greenDeflectInterval === 0) {
+            bDies = false;
+            deflected = true;
           }
         }
       }
@@ -108,9 +174,24 @@ export function resolveTroopCombat(sim, spatialHash) {
       if (aDies) a.alive = false;
       if (bDies) b.alive = false;
 
-      const mx = (a.x + b.x) * 0.5;
-      const my = (a.y + b.y) * 0.5;
+      if (recoilTower) {
+        recoilTower.hitRecoil = Math.min(1, (recoilTower.hitRecoil || 0) + 0.25);
+      }
+
+      // Momentum awards for primary-vs-primary kills only (not neutral fodder)
+      if (aDies && a.owner !== 'neutral' && b.owner !== 'neutral') {
+        sim.addMomentum?.(b.owner, SIM_CONFIG.momentumClashKill);
+      }
+      if (bDies && b.owner !== 'neutral' && a.owner !== 'neutral') {
+        sim.addMomentum?.(a.owner, SIM_CONFIG.momentumClashKill);
+      }
+
+      const secondaryType = getSecondaryId(a.owner, b.owner);
       const mixColor = getMixColor(a.owner, b.owner);
+
+      if (secondaryType) {
+        sim.recordPrimaryClash?.(mx, my, secondaryType);
+      }
 
       sim.stats.clashes += 1;
       sim.emit({
@@ -120,7 +201,9 @@ export function resolveTroopCombat(sim, spatialHash) {
         colorA: a.owner,
         colorB: b.owner,
         mixColor,
+        secondaryType,
         shielded: Boolean(shieldTower),
+        deflected,
       });
 
       if (shieldTower) {
