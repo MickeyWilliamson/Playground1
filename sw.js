@@ -4,7 +4,7 @@
  * so the game installs cleanly on mobile and plays offline.
  */
 
-const CACHE_NAME = 'primal-color-v3-0-1';
+const CACHE_NAME = 'primal-color-v3-1';
 
 const CORE_ASSETS = [
   './',
@@ -19,6 +19,10 @@ const CORE_ASSETS = [
   './src/main.js',
   './src/audio/synthAudio.js',
   './src/input/pointerController.js',
+  './src/net/transport.js',
+  './src/net/peerTransport.js',
+  './src/net/localTransport.js',
+  './src/net/mpSession.js',
   './src/render/canvasRenderer.js',
   './src/render/particles.js',
   './src/sim/ai.js',
@@ -60,7 +64,11 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) {
-    // Allow Google Fonts or external CDN resources to pass through with cache fallback
+    // Never cache live WebRTC signaling traffic (PeerJS cloud / STUN / TURN)
+    if (url.hostname.includes('peerjs.com') || url.pathname.includes('/peerjs')) {
+      return;
+    }
+    // Allow Google Fonts or CDN library assets to pass through with cache fallback
     event.respondWith(
       fetch(req)
         .then((res) => {

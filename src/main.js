@@ -35,6 +35,8 @@ import { PointerController } from './input/pointerController.js';
 import { ParticleSystem } from './render/particles.js';
 import { CanvasRenderer } from './render/canvasRenderer.js';
 import { SynthAudio } from './audio/synthAudio.js';
+import { MultiplayerSession } from './net/mpSession.js';
+import { normalizeRoomCode } from './net/transport.js';
 
 const SPEEDS = [1, 1.5, 2];
 
@@ -48,6 +50,12 @@ const state = {
   isDailyMatch: false,
   dailyConfig: null,
   loadedFromChallengeUrl: false,
+  isOnline: false,
+  onlineRole: null, // 'host' | 'guest'
+  onlineMatchConfig: null,
+  onlineSpectating: false,
+  pendingJoinCode: null,
+  playerName: '',
   gameSpeed: 1,
   sendFraction: 0.5,
   rallyMode: false,
@@ -82,6 +90,8 @@ const hudEl = document.getElementById('hud');
 const hudFactionDotEl = document.getElementById('hud-faction-dot');
 const hudMapNameEl = document.getElementById('hud-map-name');
 const hudTimerEl = document.getElementById('hud-timer');
+const hudOnlinePillEl = document.getElementById('hud-online-pill');
+const hudOnlineTextEl = document.getElementById('hud-online-text');
 const momentumWrapEl = document.getElementById('momentum-wrap');
 const momentumFillEl = document.getElementById('momentum-fill');
 const momentumLabelEl = document.getElementById('momentum-label');
@@ -118,7 +128,38 @@ const screenStartEl = document.getElementById('screen-start');
 const screenGuideEl = document.getElementById('screen-guide');
 const screenSettingsEl = document.getElementById('screen-settings');
 const screenOnboardingEl = document.getElementById('screen-onboarding');
+const screenMultiplayerEl = document.getElementById('screen-multiplayer');
+const screenHostDroppedEl = document.getElementById('screen-host-dropped');
 const screenGameoverEl = document.getElementById('screen-gameover');
+
+// Online Multiplayer DOM References
+const btnOnline = document.getElementById('btn-online');
+const btnCloseMp = document.getElementById('btn-close-mp');
+const mpEntryViewEl = document.getElementById('mp-entry-view');
+const mpLobbyViewEl = document.getElementById('mp-lobby-view');
+const mpNameInput = document.getElementById('mp-name-input');
+const mpCodeInput = document.getElementById('mp-code-input');
+const btnMpHost = document.getElementById('btn-mp-host');
+const btnMpJoin = document.getElementById('btn-mp-join');
+const mpEntryStatusEl = document.getElementById('mp-entry-status');
+const mpRoomCodeEl = document.getElementById('mp-room-code');
+const btnMpShare = document.getElementById('btn-mp-share');
+const btnMpCopy = document.getElementById('btn-mp-copy');
+const mpLobbyPingEl = document.getElementById('mp-lobby-ping');
+const mpSeatListEl = document.getElementById('mp-seat-list');
+const mpColorPickerEl = document.getElementById('mp-color-picker');
+const mpHostControlsEl = document.getElementById('mp-host-controls');
+const mpModePickerEl = document.getElementById('mp-mode-picker');
+const mpMapSelectEl = document.getElementById('mp-map-select');
+const btnMpReroll = document.getElementById('btn-mp-reroll');
+const mpGuestSummaryEl = document.getElementById('mp-guest-summary');
+const mpLobbyStatusEl = document.getElementById('mp-lobby-status');
+const btnMpStart = document.getElementById('btn-mp-start');
+const btnMpReady = document.getElementById('btn-mp-ready');
+const btnMpLeave = document.getElementById('btn-mp-leave');
+const btnContinueCpu = document.getElementById('btn-continue-cpu');
+const btnDroppedTitle = document.getElementById('btn-dropped-title');
+const btnGameoverLobby = document.getElementById('btn-gameover-lobby');
 
 // Field Guide Modal Controls
 const guideInputToggleEl = document.getElementById('guide-input-toggle');
@@ -189,7 +230,10 @@ const audio = new SynthAudio();
 
 const pointer = new PointerController(
   canvas,
-  () => (state.screen === 'playing' && state.introCountdown <= 0.35 ? state.sim : null),
+  () =>
+    state.screen === 'playing' && state.introCountdown <= 0.35 && !state.onlineSpectating
+      ? state.sim
+      : null,
   (cx, cy) => renderer.screenToArena(cx, cy),
   {
     onSelectAdd: (chainCount, tower) => {
@@ -604,7 +648,7 @@ function openGuide(from) {
     state.guideOpenedFrom = state.settingsOpenedFrom;
   } else {
     state.guideOpenedFrom = from;
-    if (from === 'playing') {
+    if (from === 'playing' && !state.isOnline) {
       state.screen = 'paused';
       pointer.reset();
       audio.setAmbientActive(false, 0);
@@ -618,7 +662,7 @@ function openGuide(from) {
   if (btnGuideTutorial) {
     btnGuideTutorial.classList.toggle(
       'hidden',
-      state.isTutorial && state.guideOpenedFrom === 'playing'
+      state.isOnline || (state.isTutorial && state.guideOpenedFrom === 'playing')
     );
   }
   screenGuideEl.classList.remove('hidden');
@@ -628,7 +672,7 @@ function closeGuide() {
   if (!screenGuideEl || screenGuideEl.classList.contains('hidden')) return;
   audio.playUiClick();
   screenGuideEl.classList.add('hidden');
-  if (state.guideOpenedFrom === 'playing') {
+  if (state.guideOpenedFrom === 'playing' && !state.isOnline) {
     state.screen = 'playing';
     state.lastFrameTime = performance.now();
     audio.setAmbientActive(true, state.combatHeat);
@@ -717,6 +761,12 @@ function showTutorialComplete() {
 function startTutorial() {
   audio.unlock();
   audio.playUiClick();
+  if (state.isOnline) mpSession.leave();
+  state.isOnline = false;
+  state.onlineRole = null;
+  state.onlineMatchConfig = null;
+  state.onlineSpectating = false;
+  renderer.setFlipView180(false);
   particles.clear();
   renderer.clearTransientVisuals();
   renderer.randomizeBackdrop();
@@ -755,12 +805,16 @@ function startTutorial() {
 
   hudMapNameEl.textContent = TUTORIAL_MAP.name || 'Primal Bootcamp';
   hudEl.classList.remove('hidden');
+  if (hudOnlinePillEl) hudOnlinePillEl.classList.add('hidden');
+  if (btnSpeed) btnSpeed.classList.remove('hidden');
   controlHintEl.classList.add('hidden');
   eventToastEl.classList.add('hidden');
   screenStartEl.classList.add('hidden');
   screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
   if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
+  if (screenMultiplayerEl) screenMultiplayerEl.classList.add('hidden');
+  if (screenHostDroppedEl) screenHostDroppedEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
   screenTutorialDoneEl.classList.add('hidden');
 
@@ -792,6 +846,12 @@ function startDailyChallenge() {
 function startMatch(opts = {}) {
   audio.unlock();
   audio.playUiClick();
+  if (state.isOnline) mpSession.leave();
+  state.isOnline = false;
+  state.onlineRole = null;
+  state.onlineMatchConfig = null;
+  state.onlineSpectating = false;
+  renderer.setFlipView180(false);
   particles.clear();
   renderer.clearTransientVisuals();
   renderer.randomizeBackdrop();
@@ -833,11 +893,15 @@ function startMatch(opts = {}) {
     ? `${state.dailyConfig.title}${modeTag}`
     : `${state.sim.mapDef.name}${modeTag}`;
   hudEl.classList.remove('hidden');
+  if (hudOnlinePillEl) hudOnlinePillEl.classList.add('hidden');
+  if (btnSpeed) btnSpeed.classList.remove('hidden');
   if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
   screenStartEl.classList.add('hidden');
   screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
   if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
+  if (screenMultiplayerEl) screenMultiplayerEl.classList.add('hidden');
+  if (screenHostDroppedEl) screenHostDroppedEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
   if (screenTutorialDoneEl) screenTutorialDoneEl.classList.add('hidden');
 
@@ -867,7 +931,121 @@ function startMatch(opts = {}) {
   syncHud();
 }
 
+function updateOnlineHudPill() {
+  if (!hudOnlinePillEl || !hudOnlineTextEl) return;
+  if (!state.isOnline) {
+    hudOnlinePillEl.classList.add('hidden');
+    hudOnlinePillEl.classList.remove('spectating');
+    return;
+  }
+  hudOnlinePillEl.classList.remove('hidden');
+  hudOnlinePillEl.classList.toggle('spectating', state.onlineSpectating);
+  if (state.onlineSpectating) {
+    hudOnlineTextEl.textContent = 'SPECTATING';
+  } else if (state.onlineRole === 'guest' && mpSession.pingMs != null) {
+    hudOnlineTextEl.textContent = `ONLINE · ${mpSession.pingMs}ms`;
+  } else {
+    hudOnlineTextEl.textContent = `ROOM ${mpSession.roomCode || ''}`.trim();
+  }
+}
+
+function startOnlineMatch(config, { isHost, myFaction }) {
+  audio.unlock();
+  audio.playUiClick();
+  particles.clear();
+  renderer.clearTransientVisuals();
+  renderer.randomizeBackdrop(config.backdropSeed || 42);
+  pointer.reset();
+
+  state.isOnline = true;
+  state.onlineRole = isHost ? 'host' : 'guest';
+  state.onlineMatchConfig = config;
+  state.onlineSpectating = false;
+  state.playerFaction = myFaction;
+  state.mapId = config.mapId;
+  state.matchMode = config.mode;
+  state.activeMatchSeed = config.seed;
+  state.gameSpeed = 1; // Locked to 1x in online matches
+  state.rallyMode = false;
+  state.isTutorial = false;
+  state.isDailyMatch = false;
+  state.dailyConfig = null;
+  state.tutorial = null;
+  state.tutorialState = null;
+  state.tutorialGraduated = false;
+  pointer.setRallyMode(false);
+  pointer.setSendFraction(state.sendFraction);
+
+  // In 1v1 Duel, flip Guest camera 180° so both humans launch forward from home!
+  renderer.setFlipView180(!isHost && config.mode === '1v1');
+
+  state.sim = new GameSim({
+    playerFaction: myFaction,
+    mapId: config.mapId,
+    mode: config.mode,
+    seed: config.seed,
+    difficulty: config.cpuDifficulty || 'normal',
+    layout: renderer.getDesiredLayout(),
+    slotFactions: config.slotFactions,
+    humanFactions: config.humanFactions,
+    isMultiplayer: true,
+    disableAi: !isHost,
+    suppressEndConditions: !isHost,
+    remoteCommandHandler: isHost ? null : (cmd) => mpSession.sendGuestCommand(cmd),
+  });
+
+  state.accumulator = 0;
+  state.combatHeat = 0;
+  state.fireworkTimer = 0;
+  state.introCountdown = 1.45;
+  state.introFightAnnounced = false;
+  state.screen = 'playing';
+
+  const modeTag = config.mode === '1v1' ? ' · 1v1' : ' · 3-WAY';
+  hudMapNameEl.textContent = `${state.sim.mapDef.name}${modeTag}`;
+  hudEl.classList.remove('hidden');
+  if (btnSpeed) btnSpeed.classList.add('hidden');
+  updateOnlineHudPill();
+  if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
+  screenStartEl.classList.add('hidden');
+  screenGuideEl.classList.add('hidden');
+  screenSettingsEl.classList.add('hidden');
+  if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
+  if (screenMultiplayerEl) screenMultiplayerEl.classList.add('hidden');
+  if (screenHostDroppedEl) screenHostDroppedEl.classList.add('hidden');
+  screenGameoverEl.classList.add('hidden');
+  if (screenTutorialDoneEl) screenTutorialDoneEl.classList.add('hidden');
+
+  if (introBannerEl && introBannerTextEl && introBannerSubEl) {
+    introBannerEl.classList.remove('hidden', 'fight-pop');
+    introBannerTextEl.textContent = 'READY';
+    introBannerSubEl.textContent = `ONLINE · ${FACTION_LABELS[myFaction]} — Spot Your Base`;
+  }
+
+  controlHintEl.classList.add('hidden');
+  updateColorSelectionUI();
+  updateSpeedUI();
+  updateRatioUI();
+  updateRallyUI();
+  renderer.setMode('playing');
+  renderer.resize();
+  audio.setAmbientActive(true, 0.15);
+  syncHud();
+
+  if (isHost) {
+    mpSession.tickHostSync(0, state.sim, true);
+  }
+}
+
 function openStartScreen() {
+  if (state.isOnline || mpSession.isActive) {
+    mpSession.leave();
+  }
+  state.isOnline = false;
+  state.onlineRole = null;
+  state.onlineMatchConfig = null;
+  state.onlineSpectating = false;
+  renderer.setFlipView180(false);
   pointer.reset();
   state.rallyMode = false;
   state.isTutorial = false;
@@ -883,6 +1061,8 @@ function openStartScreen() {
   state.screen = 'start';
   audio.setAmbientActive(false, 0);
   hudEl.classList.add('hidden');
+  if (hudOnlinePillEl) hudOnlinePillEl.classList.add('hidden');
+  if (btnSpeed) btnSpeed.classList.remove('hidden');
   if (introBannerEl) introBannerEl.classList.add('hidden');
   if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
   controlHintEl.classList.add('hidden');
@@ -890,6 +1070,8 @@ function openStartScreen() {
   screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
   if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
+  if (screenMultiplayerEl) screenMultiplayerEl.classList.add('hidden');
+  if (screenHostDroppedEl) screenHostDroppedEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
   if (screenTutorialDoneEl) screenTutorialDoneEl.classList.add('hidden');
   screenStartEl.classList.remove('hidden');
@@ -905,15 +1087,19 @@ function openSettings(from) {
   audio.unlock();
   audio.playUiClick();
   state.settingsOpenedFrom = from;
-  if (from === 'playing') {
+  if (from === 'playing' && !state.isOnline) {
     state.screen = 'paused';
     pointer.reset();
     audio.setAmbientActive(false, 0);
   }
   const inMatch = from === 'playing';
   btnResume.classList.toggle('hidden', !inMatch);
-  btnRestartMatch.classList.toggle('hidden', !inMatch);
+  btnRestartMatch.classList.toggle('hidden', !inMatch || state.isOnline);
   btnBackSetup.classList.toggle('hidden', !inMatch);
+  btnBackSetup.textContent = state.isOnline ? 'Leave Room' : 'Arenas';
+  if (speedPickerEl && speedPickerEl.parentElement) {
+    speedPickerEl.parentElement.classList.toggle('hidden', state.isOnline);
+  }
   screenSettingsEl.classList.remove('hidden');
 }
 
@@ -921,7 +1107,7 @@ function closeSettings() {
   if (screenSettingsEl.classList.contains('hidden')) return;
   audio.playUiClick();
   screenSettingsEl.classList.add('hidden');
-  if (state.settingsOpenedFrom === 'playing') {
+  if (state.settingsOpenedFrom === 'playing' && !state.isOnline) {
     state.screen = 'playing';
     state.lastFrameTime = performance.now();
     audio.setAmbientActive(true, state.combatHeat);
@@ -997,29 +1183,35 @@ function showGameOver() {
   const isWin = state.sim.status === 'victory';
   const stars = isWin && typeof state.sim.computeStars === 'function' ? state.sim.computeStars() : 0;
 
-  const rec = recordMatchResult({
-    mapId: state.mapId,
-    difficulty: state.difficulty,
-    victory: isWin,
-    stars,
-    elapsedSec: state.sim.elapsed,
-    captures: state.sim.stats.capturesByPlayer || 0,
-    upgrades: state.sim.stats.upgradesByPlayer || 0,
-    overdrives: state.sim.stats.overdrivesByPlayer || 0,
-  });
-
+  let rec = null;
   let dailyStatus = null;
-  if (isWin && state.isDailyMatch && state.dailyConfig) {
-    dailyStatus = recordDailyVictory({
-      dateKey: state.dailyConfig.dateKey,
+  if (!state.isOnline) {
+    rec = recordMatchResult({
+      mapId: state.mapId,
+      difficulty: state.difficulty,
+      victory: isWin,
       stars,
       elapsedSec: state.sim.elapsed,
+      captures: state.sim.stats.capturesByPlayer || 0,
+      upgrades: state.sim.stats.upgradesByPlayer || 0,
+      overdrives: state.sim.stats.overdrivesByPlayer || 0,
     });
-    updateDailyCtaUI();
+
+    if (isWin && state.isDailyMatch && state.dailyConfig) {
+      dailyStatus = recordDailyVictory({
+        dateKey: state.dailyConfig.dateKey,
+        stars,
+        elapsedSec: state.sim.elapsed,
+      });
+      updateDailyCtaUI();
+    }
   }
 
-  gameoverBadgeEl.textContent =
-    state.isDailyMatch && state.dailyConfig
+  gameoverBadgeEl.textContent = state.isOnline
+    ? isWin
+      ? 'ONLINE VICTORY'
+      : 'ONLINE MATCH OVER'
+    : state.isDailyMatch && state.dailyConfig
       ? isWin
         ? `${state.dailyConfig.title.toUpperCase()} CLEARED`
         : state.dailyConfig.title.toUpperCase()
@@ -1031,7 +1223,7 @@ function showGameOver() {
     isWin && state.playerFaction === 'yellow' ? '#070912' : '#FFFFFF';
 
   const showNewBest =
-    isWin && (rec?.isNewBest || (state.isDailyMatch && dailyStatus?.streak > 0));
+    !state.isOnline && isWin && (rec?.isNewBest || (state.isDailyMatch && dailyStatus?.streak > 0));
   if (showNewBest) {
     gameoverNewbestEl.textContent =
       state.isDailyMatch && dailyStatus?.streak > 0
@@ -1040,47 +1232,86 @@ function showGameOver() {
   }
   gameoverNewbestEl.classList.toggle('hidden', !showNewBest);
 
-  gameoverStarsEl.classList.toggle('hidden', !isWin);
+  gameoverStarsEl.classList.toggle('hidden', state.isOnline || !isWin);
   gameoverStarsEl.querySelectorAll('.star').forEach((el, idx) => {
     el.classList.toggle('earned', idx < stars);
   });
 
-  gameoverTitleEl.textContent = isWin ? 'ARENA CONQUERED' : 'OUTMANEUVERED';
-  gameoverSubEl.textContent = isWin
-    ? 'All rival towers and active troops have been eliminated.'
-    : 'Your last tower and in-flight forces fell.';
+  if (state.isOnline) {
+    const winFac = state.sim.winnerFaction;
+    const winnerSeat = (state.onlineMatchConfig?.seatMeta || []).find((s) => s.faction === winFac);
+    const winLabel = winFac ? FACTION_LABELS[winFac] : 'DRAW';
+    gameoverTitleEl.textContent = isWin
+      ? 'YOU WIN!'
+      : winnerSeat
+        ? `${winLabel} (${winnerSeat.name.toUpperCase()}) WINS`
+        : `${winLabel} WINS`;
+    gameoverSubEl.textContent = isWin
+      ? `You conquered Room ${mpSession.roomCode || ''}!`
+      : state.onlineRole === 'host'
+        ? 'Hit Rematch to play again or head back to the Lobby.'
+        : 'Waiting for the Host to start a Rematch or return to Lobby.';
+  } else {
+    gameoverTitleEl.textContent = isWin ? 'ARENA CONQUERED' : 'OUTMANEUVERED';
+    gameoverSubEl.textContent = isWin
+      ? 'All rival towers and active troops have been eliminated.'
+      : 'Your last tower and in-flight forces fell.';
+  }
 
   statTimeEl.textContent = formatTime(state.sim.elapsed);
   statCapturesEl.textContent = String(state.sim.stats.capturesByPlayer || 0);
   statUpgradesEl.textContent = String(state.sim.stats.upgradesByPlayer || 0);
   statClashesEl.textContent = String(state.sim.stats.clashes || 0);
 
-  // Reveal the active CPU personalities
+  // Reveal active players (online) or CPU personalities (offline)
   cpuRevealEl.innerHTML = '';
-  for (const [fac, persId] of Object.entries(state.sim.cpuPersonalities || {})) {
-    const pill = document.createElement('span');
-    pill.className = 'cpu-pill';
-    pill.style.borderColor = COLORS[fac];
-    const pLabel = AI_PERSONALITIES[persId]?.label || persId;
-    pill.textContent = `${FACTION_LABELS[fac]} CPU · ${pLabel}`;
-    cpuRevealEl.appendChild(pill);
+  if (state.isOnline && state.onlineMatchConfig?.seatMeta) {
+    for (const s of state.onlineMatchConfig.seatMeta) {
+      const pill = document.createElement('span');
+      pill.className = 'cpu-pill';
+      pill.style.borderColor = COLORS[s.faction];
+      pill.textContent = `${FACTION_LABELS[s.faction]} · ${s.isCpu ? 'CPU' : s.name}`;
+      cpuRevealEl.appendChild(pill);
+    }
+  } else {
+    for (const [fac, persId] of Object.entries(state.sim.cpuPersonalities || {})) {
+      const pill = document.createElement('span');
+      pill.className = 'cpu-pill';
+      pill.style.borderColor = COLORS[fac];
+      const pLabel = AI_PERSONALITIES[persId]?.label || persId;
+      pill.textContent = `${FACTION_LABELS[fac]} CPU · ${pLabel}`;
+      cpuRevealEl.appendChild(pill);
+    }
   }
 
-  // Share Result button on Victory
+  // Share Result button on offline Victory
   if (btnShareResult) {
-    state.lastWinShareData = isWin
-      ? buildSharePayload({ isWin, stars, elapsedSec: state.sim.elapsed, dailyStatus })
-      : null;
-    btnShareResult.classList.toggle('hidden', !isWin);
+    state.lastWinShareData =
+      !state.isOnline && isWin
+        ? buildSharePayload({ isWin, stars, elapsedSec: state.sim.elapsed, dailyStatus })
+        : null;
+    btnShareResult.classList.toggle('hidden', state.isOnline || !isWin);
   }
 
-  // Show NEXT ARENA CTA on standard victory if there's another map in sequence
-  const curIdx = MAPS.findIndex((m) => m.id === state.mapId);
-  const hasNext = isWin && !state.isDailyMatch && curIdx >= 0 && curIdx < MAPS.length - 1;
-  btnNextArena.classList.toggle('hidden', !hasNext);
-  btnRematch.classList.toggle('modal-primary', !hasNext);
-  btnRematch.classList.toggle('play-cta', !hasNext);
-  btnRematch.classList.toggle('glass-btn', hasNext);
+  if (state.isOnline) {
+    const isHost = state.onlineRole === 'host';
+    btnNextArena.classList.add('hidden');
+    btnRematch.classList.toggle('hidden', !isHost);
+    btnRematch.classList.add('modal-primary', 'play-cta');
+    btnRematch.classList.remove('glass-btn');
+    if (btnGameoverLobby) btnGameoverLobby.classList.toggle('hidden', !isHost);
+    btnGameoverSetup.textContent = 'Leave Room';
+  } else {
+    btnRematch.classList.remove('hidden');
+    if (btnGameoverLobby) btnGameoverLobby.classList.add('hidden');
+    btnGameoverSetup.textContent = 'Arenas';
+    const curIdx = MAPS.findIndex((m) => m.id === state.mapId);
+    const hasNext = isWin && !state.isDailyMatch && curIdx >= 0 && curIdx < MAPS.length - 1;
+    btnNextArena.classList.toggle('hidden', !hasNext);
+    btnRematch.classList.toggle('modal-primary', !hasNext);
+    btnRematch.classList.toggle('play-cta', !hasNext);
+    btnRematch.classList.toggle('glass-btn', hasNext);
+  }
 
   if (isWin) {
     particles.spawnVictoryFireworks(
@@ -1194,12 +1425,23 @@ function handleMatchEvents(events) {
           showToast(`${FACTION_LABELS[ev.faction]} OVERDRIVE!`, COLORS[ev.faction]);
         }
       }
-    } else if (ev.type === 'eliminated' && ev.faction !== state.playerFaction) {
-      renderer.addShake(0.58);
-      if (!state.isTutorial) {
-        showToast(`${FACTION_LABELS[ev.faction]} Eliminated!`, COLORS[ev.faction]);
+    } else if (ev.type === 'eliminated') {
+      if (ev.faction !== state.playerFaction) {
+        renderer.addShake(0.58);
+        if (!state.isTutorial) {
+          showToast(`${FACTION_LABELS[ev.faction]} Eliminated!`, COLORS[ev.faction]);
+        }
+      } else if (state.isOnline && state.sim?.status === 'playing' && !state.onlineSpectating) {
+        state.onlineSpectating = true;
+        pointer.reset();
+        updateOnlineHudPill();
+        showToast('Eliminated — Spectating Finale', COLORS.yellow);
       }
     } else if (ev.type === 'game_over' && !state.isTutorial) {
+      if (state.isOnline && state.onlineRole === 'host') {
+        mpSession.queueHostEvents([ev]);
+        mpSession.tickHostSync(0, state.sim, true);
+      }
       showGameOver();
     }
   }
@@ -1386,9 +1628,22 @@ btnRestartMatch.addEventListener('click', () => {
 });
 btnBackSetup.addEventListener('click', openStartScreen);
 btnRematch.addEventListener('click', () => {
+  if (state.isOnline) {
+    if (state.onlineRole === 'host') {
+      mpSession.hostRematch();
+    }
+    return;
+  }
   if (state.isDailyMatch) startDailyChallenge();
   else startMatch({ seedOverride: state.mapId === 'random' ? state.randomSeed : null });
 });
+if (btnGameoverLobby) {
+  btnGameoverLobby.addEventListener('click', () => {
+    if (state.isOnline && state.onlineRole === 'host') {
+      mpSession.hostReturnToLobby();
+    }
+  });
+}
 btnGameoverSetup.addEventListener('click', openStartScreen);
 
 btnNextArena.addEventListener('click', () => {
@@ -1408,6 +1663,7 @@ screenSettingsEl.addEventListener('click', (e) => {
 });
 
 btnSpeed.addEventListener('click', () => {
+  if (state.isOnline) return;
   audio.unlock();
   audio.playUiClick();
   const idx = SPEEDS.indexOf(state.gameSpeed);
@@ -1455,6 +1711,8 @@ function applySavedSettings() {
   pointer.setHapticsEnabled(saved.hapticsEnabled);
   updateBackgroundStyleUI(saved.backgroundStyle);
   updateColorblindUI(saved.colorblindMode);
+  state.playerName = saved.playerName || '';
+  if (mpNameInput) mpNameInput.value = state.playerName;
 
   const sfxPct = Math.round(saved.sfxVolume * 100);
   const ambPct = Math.round(saved.ambientVolume * 100);
@@ -1544,8 +1802,21 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  // Escape ALWAYS closes Guide, Onboarding, or Settings modal cleanly
+  // Ignore global gameplay hotkeys while typing inside inputs (e.g. player name / room code)
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
+    if (e.key === 'Escape' && screenMultiplayerEl && !screenMultiplayerEl.classList.contains('hidden')) {
+      closeOnlineModal();
+    }
+    return;
+  }
+
+  // Escape ALWAYS closes Online, Onboarding, Guide, or Settings modal cleanly
   if (e.key === 'Escape') {
+    if (screenMultiplayerEl && !screenMultiplayerEl.classList.contains('hidden')) {
+      closeOnlineModal();
+      return;
+    }
     if (screenOnboardingEl && !screenOnboardingEl.classList.contains('hidden')) {
       screenOnboardingEl.classList.add('hidden');
       return;
@@ -1628,7 +1899,7 @@ window.addEventListener('keydown', (e) => {
     pointer.setRallyMode(state.rallyMode);
     updateRallyUI();
     audio.playUiClick();
-  } else if (e.key === 'R' && e.shiftKey) {
+  } else if (e.key === 'R' && e.shiftKey && !state.isOnline) {
     if (state.isTutorial) startTutorial();
     else if (state.isDailyMatch) startDailyChallenge();
     else startMatch();
@@ -1653,6 +1924,68 @@ window.addEventListener('orientationchange', () => {
   setTimeout(handleViewportLayoutChange, 60);
 });
 
+function stepHostOnlineSimulation(rawDt) {
+  if (!state.sim || state.screen !== 'playing' || !state.isOnline || state.onlineRole !== 'host') {
+    return;
+  }
+  const safeDt = Math.min(0.08, Math.max(0, rawDt));
+  if (state.introCountdown > 0) {
+    state.introCountdown = Math.max(0, state.introCountdown - safeDt);
+    if (state.introCountdown > 0.35) {
+      mpSession.tickHostSync(safeDt, state.sim);
+      return;
+    }
+    if (!state.introFightAnnounced) {
+      state.introFightAnnounced = true;
+      if (introBannerEl && introBannerTextEl && introBannerSubEl) {
+        introBannerEl.classList.add('fight-pop');
+        introBannerTextEl.textContent = 'FIGHT!';
+        introBannerSubEl.textContent = 'Capture the arena';
+      }
+      audio.playTutorialStepComplete?.();
+    }
+    if (state.introCountdown <= 0.001 && introBannerEl) {
+      introBannerEl.classList.add('hidden');
+    }
+  } else if (introBannerEl && !introBannerEl.classList.contains('hidden')) {
+    introBannerEl.classList.add('hidden');
+  }
+
+  state.accumulator += safeDt;
+  const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
+  let substeps = 0;
+  while (state.accumulator >= fixedDt && substeps < 6) {
+    state.sim.step(fixedDt);
+    state.accumulator -= fixedDt;
+    substeps++;
+
+    const events = state.sim.drainEvents();
+    if (events.length > 0) {
+      mpSession.queueHostEvents(events);
+      handleMatchEvents(events);
+    }
+  }
+  mpSession.tickHostSync(safeDt, state.sim);
+  state.combatHeat = Math.max(0, state.combatHeat - safeDt * 0.22);
+  audio.setAmbientActive(state.screen === 'playing', state.combatHeat);
+  particles.step(safeDt);
+  syncHud();
+}
+
+// Keep online Host simulation & 20 Hz snapshots alive even if the Host tab is briefly backgrounded
+let lastHostTickMs = 0;
+setInterval(() => {
+  if (!state.isOnline || state.onlineRole !== 'host' || state.screen !== 'playing' || !state.sim) {
+    return;
+  }
+  const now = performance.now();
+  if (now - lastHostTickMs >= 85) {
+    const dt = Math.min(0.08, Math.max(0.016, (now - (lastHostTickMs || now - 50)) / 1000));
+    lastHostTickMs = now;
+    stepHostOnlineSimulation(dt);
+  }
+}, 50);
+
 // =========================================================================
 // MAIN 60Hz FIXED-TIMESTEP LOOP
 // =========================================================================
@@ -1662,58 +1995,71 @@ function frame(now) {
   state.lastFrameTime = now;
 
   if (state.screen === 'playing' && state.sim) {
-    let simActive = true;
-    if (state.introCountdown > 0) {
-      state.introCountdown = Math.max(0, state.introCountdown - rawDt);
-      if (state.introCountdown > 0.35) {
-        simActive = false;
-      } else {
-        if (!state.introFightAnnounced) {
-          state.introFightAnnounced = true;
-          if (introBannerEl && introBannerTextEl && introBannerSubEl) {
-            introBannerEl.classList.add('fight-pop');
-            introBannerTextEl.textContent = 'FIGHT!';
-            introBannerSubEl.textContent = 'Capture the arena';
+    if (state.isOnline && state.onlineRole === 'host') {
+      lastHostTickMs = now;
+      stepHostOnlineSimulation(rawDt);
+    } else {
+      let simActive = true;
+      if (state.introCountdown > 0) {
+        state.introCountdown = Math.max(0, state.introCountdown - rawDt);
+        if (state.introCountdown > 0.35) {
+          simActive = false;
+        } else {
+          if (!state.introFightAnnounced) {
+            state.introFightAnnounced = true;
+            if (introBannerEl && introBannerTextEl && introBannerSubEl) {
+              introBannerEl.classList.add('fight-pop');
+              introBannerTextEl.textContent = 'FIGHT!';
+              introBannerSubEl.textContent = 'Capture the arena';
+            }
+            audio.playTutorialStepComplete?.();
           }
-          audio.playTutorialStepComplete?.();
+          if (state.introCountdown <= 0.001 && introBannerEl) {
+            introBannerEl.classList.add('hidden');
+          }
         }
-        if (state.introCountdown <= 0.001 && introBannerEl) {
-          introBannerEl.classList.add('hidden');
+      } else if (introBannerEl && !introBannerEl.classList.contains('hidden')) {
+        introBannerEl.classList.add('hidden');
+      }
+
+      if (simActive) {
+        if (state.isOnline && state.onlineRole === 'guest') {
+          // Guest smoothly interpolates 20 Hz authoritative snapshots at 60fps
+          state.sim.stepGuestVisuals(rawDt);
+          state.combatHeat = Math.max(0, state.combatHeat - rawDt * 0.22);
+          audio.setAmbientActive(state.screen === 'playing', state.combatHeat);
+          particles.step(rawDt);
+        } else {
+          state.accumulator += rawDt * state.gameSpeed;
+          const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
+
+          let substeps = 0;
+          while (state.accumulator >= fixedDt && substeps < 6) {
+            state.sim.step(fixedDt);
+            state.accumulator -= fixedDt;
+            substeps++;
+
+            const events = state.sim.drainEvents();
+            if (events.length > 0) {
+              handleMatchEvents(events);
+            }
+
+            if (state.isTutorial && state.tutorial && state.screen === 'playing') {
+              state.tutorialState = state.tutorial.step(fixedDt, events);
+            }
+          }
+
+          if (state.isTutorial && state.tutorial && state.screen === 'playing') {
+            syncTutorialHud();
+          }
+
+          state.combatHeat = Math.max(0, state.combatHeat - rawDt * 0.22);
+          audio.setAmbientActive(state.screen === 'playing', state.combatHeat);
+          particles.step(rawDt * state.gameSpeed);
         }
       }
-    } else if (introBannerEl && !introBannerEl.classList.contains('hidden')) {
-      introBannerEl.classList.add('hidden');
+      syncHud();
     }
-
-    if (simActive) {
-      state.accumulator += rawDt * state.gameSpeed;
-      const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
-
-      let substeps = 0;
-      while (state.accumulator >= fixedDt && substeps < 6) {
-        state.sim.step(fixedDt);
-        state.accumulator -= fixedDt;
-        substeps++;
-
-        const events = state.sim.drainEvents();
-        if (events.length > 0) {
-          handleMatchEvents(events);
-        }
-
-        if (state.isTutorial && state.tutorial && state.screen === 'playing') {
-          state.tutorialState = state.tutorial.step(fixedDt, events);
-        }
-      }
-
-      if (state.isTutorial && state.tutorial && state.screen === 'playing') {
-        syncTutorialHud();
-      }
-
-      state.combatHeat = Math.max(0, state.combatHeat - rawDt * 0.22);
-      audio.setAmbientActive(state.screen === 'playing', state.combatHeat);
-      particles.step(rawDt * state.gameSpeed);
-    }
-    syncHud();
   } else if (state.screen === 'start' && state.sim) {
     // Live full-bleed AI skirmish behind Title Screen
     if (state.sim.status === 'playing') {
@@ -1752,7 +2098,7 @@ function frame(now) {
   }
 
   const inputState =
-    state.screen === 'playing' && state.introCountdown <= 0.35
+    state.screen === 'playing' && state.introCountdown <= 0.35 && !state.onlineSpectating
       ? typeof pointer.getInputVisualState === 'function'
         ? pointer.getInputVisualState()
         : pointer.getDragVisualState()
@@ -1768,6 +2114,11 @@ function frame(now) {
 function applyUrlChallengeParams() {
   try {
     const params = new URLSearchParams(window.location.search || '');
+    const joinParam = normalizeRoomCode(params.get('join'));
+    if (joinParam.length === 4) {
+      state.pendingJoinCode = joinParam;
+      return true;
+    }
     if (params.get('daily') === '1') {
       const cfg = getDailyChallengeConfig(getTodayDateKey());
       state.mapId = cfg.mapId;
@@ -1808,6 +2159,527 @@ function applyUrlChallengeParams() {
     return false;
   }
 }
+
+// =========================================================================
+// ONLINE MULTIPLAYER SESSION & LOBBY CONTROLLER (Primal Color 3.1)
+// =========================================================================
+
+const mpSession = new MultiplayerSession({
+  onRoomState: (roomState) => {
+    renderMpLobby(roomState);
+  },
+  onMatchStart: (config, meta) => {
+    startOnlineMatch(config, meta);
+  },
+  onSnapshot: (snap) => {
+    if (!state.isOnline || state.onlineRole !== 'guest' || !state.sim) return;
+    const events = state.sim.applySnapshot(snap);
+    if (events.length > 0) {
+      handleMatchEvents(events);
+    }
+    syncHud();
+  },
+  onGuestCommand: (faction, cmd) => {
+    if (!state.isOnline || state.onlineRole !== 'host' || !state.sim || state.screen !== 'playing') {
+      return;
+    }
+    if (state.introCountdown > 0.35 || !cmd || typeof cmd !== 'object') return;
+
+    if (cmd.type === 'launch' && Array.isArray(cmd.sourceIds)) {
+      const targetId = Number(cmd.targetId);
+      const frac = Number(cmd.fraction) || SIM_CONFIG.sendFraction;
+      if (Number.isInteger(targetId)) {
+        state.sim.dispatchWave(faction, cmd.sourceIds.map(Number), targetId, frac);
+      }
+    } else if (cmd.type === 'rally') {
+      const srcId = Number(cmd.sourceId);
+      const targetId = cmd.targetId == null ? null : Number(cmd.targetId);
+      if (Number.isInteger(srcId)) {
+        state.sim.setRally(faction, srcId, targetId);
+      }
+    } else if (cmd.type === 'clear_rallies') {
+      state.sim.clearAllRallies(faction);
+    } else if (cmd.type === 'upgrade') {
+      const towerId = Number(cmd.towerId);
+      if (Number.isInteger(towerId)) {
+        state.sim.upgradeTower(faction, towerId);
+      }
+    }
+  },
+  onGuestDisconnectedInMatch: ({ faction, notice }) => {
+    if (state.sim && state.screen === 'playing') {
+      state.sim.handOverFactionToAi(faction);
+    }
+    showToast(notice, COLORS[faction] || COLORS.yellow);
+  },
+  onHostDisconnected: ({ wasPlaying }) => {
+    if (wasPlaying && state.sim && state.screen === 'playing') {
+      state.screen = 'paused';
+      pointer.reset();
+      audio.setAmbientActive(false, 0);
+      if (screenHostDroppedEl) screenHostDroppedEl.classList.remove('hidden');
+    } else {
+      mpSession.leave();
+      state.isOnline = false;
+      state.onlineRole = null;
+      showMpEntryView('Host closed the room.', true);
+      if (screenMultiplayerEl) screenMultiplayerEl.classList.remove('hidden');
+      if (state.screen === 'gameover') {
+        screenGameoverEl.classList.add('hidden');
+        state.screen = 'start';
+        screenStartEl.classList.remove('hidden');
+      }
+    }
+  },
+  onReturnToLobby: () => {
+    state.screen = 'start';
+    state.introCountdown = 0;
+    state.onlineSpectating = false;
+    renderer.setFlipView180(false);
+    pointer.reset();
+    audio.setAmbientActive(false, 0);
+    hudEl.classList.add('hidden');
+    screenGameoverEl.classList.add('hidden');
+    screenStartEl.classList.remove('hidden');
+    if (screenMultiplayerEl) screenMultiplayerEl.classList.remove('hidden');
+    if (mpSession.roomState) renderMpLobby(mpSession.roomState);
+    createAttractSim();
+  },
+  onJoinRejected: (reason) => {
+    showMpEntryView(reason, true);
+  },
+  onPing: (ms) => {
+    if (mpLobbyPingEl) {
+      mpLobbyPingEl.textContent = `${ms}ms`;
+      mpLobbyPingEl.classList.remove('hidden');
+    }
+    updateOnlineHudPill();
+  },
+  onNotice: (text, faction) => {
+    showToast(text, faction ? COLORS[faction] : COLORS.blue);
+    if (mpLobbyStatusEl) {
+      mpLobbyStatusEl.textContent = text;
+      mpLobbyStatusEl.classList.remove('error');
+    }
+  },
+});
+
+function populateMpMapSelect() {
+  if (!mpMapSelectEl) return;
+  mpMapSelectEl.innerHTML = '';
+  MAPS.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.name;
+    mpMapSelectEl.appendChild(opt);
+  });
+  const rndOpt = document.createElement('option');
+  rndOpt.value = 'random';
+  rndOpt.textContent = 'Random Arena (Procedural)';
+  mpMapSelectEl.appendChild(rndOpt);
+}
+
+function getEffectivePlayerName(fallback = 'Commander') {
+  const raw = mpNameInput ? mpNameInput.value.trim() : state.playerName;
+  const cleaned = raw.slice(0, 14);
+  if (cleaned) {
+    state.playerName = cleaned;
+    saveSettings({ playerName: cleaned });
+    return cleaned;
+  }
+  return fallback;
+}
+
+function showMpEntryView(statusText = '', isError = false) {
+  if (mpEntryViewEl) mpEntryViewEl.classList.remove('hidden');
+  if (mpLobbyViewEl) mpLobbyViewEl.classList.add('hidden');
+  if (mpEntryStatusEl) {
+    mpEntryStatusEl.textContent =
+      statusText || 'Direct encrypted P2P connection — share a 4-letter code or invite link!';
+    mpEntryStatusEl.classList.toggle('error', Boolean(isError));
+  }
+  if (btnMpHost) btnMpHost.disabled = false;
+  if (btnMpJoin) btnMpJoin.disabled = false;
+}
+
+function openOnlineModal(prefillCode = '') {
+  audio.unlock();
+  audio.playUiClick();
+  if (screenMultiplayerEl) screenMultiplayerEl.classList.remove('hidden');
+  if (mpSession.isActive && mpSession.roomState) {
+    renderMpLobby(mpSession.roomState);
+  } else {
+    showMpEntryView();
+    if (mpCodeInput && prefillCode) {
+      mpCodeInput.value = normalizeRoomCode(prefillCode);
+    }
+  }
+}
+
+function closeOnlineModal() {
+  if (!screenMultiplayerEl || screenMultiplayerEl.classList.contains('hidden')) return;
+  audio.playUiClick();
+  // Leaving the modal from lobby disconnects cleanly so ghost rooms don't linger
+  if (mpSession.isActive && state.screen === 'start') {
+    mpSession.leave();
+    state.isOnline = false;
+    state.onlineRole = null;
+  }
+  screenMultiplayerEl.classList.add('hidden');
+}
+
+function buildRoomInviteUrl(code) {
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  const params = new URLSearchParams();
+  params.set('join', code);
+  if (mpSession.transportKind === 'local') {
+    params.set('mp', 'local');
+  }
+  return `${baseUrl}?${params.toString()}`;
+}
+
+function renderMpLobby(roomState) {
+  if (!roomState) return;
+  if (mpEntryViewEl) mpEntryViewEl.classList.add('hidden');
+  if (mpLobbyViewEl) mpLobbyViewEl.classList.remove('hidden');
+
+  const isHost = mpSession.isHost;
+  const mySeat = mpSession.mySeat;
+
+  if (mpRoomCodeEl) mpRoomCodeEl.textContent = roomState.roomCode;
+  if (mpLobbyPingEl) {
+    if (!isHost && mpSession.pingMs != null) {
+      mpLobbyPingEl.textContent = `${mpSession.pingMs}ms`;
+      mpLobbyPingEl.classList.remove('hidden');
+    } else {
+      mpLobbyPingEl.classList.add('hidden');
+    }
+  }
+
+  // Render seats (2 in 1v1, 3 in 3-Way FFA with optional CPU fill)
+  if (mpSeatListEl) {
+    mpSeatListEl.innerHTML = '';
+    const maxSeats = roomState.mode === '3way' ? 3 : 2;
+    const seats = roomState.seats || [];
+    for (let i = 0; i < maxSeats; i++) {
+      const s = seats[i];
+      const row = document.createElement('div');
+      row.className = `mp-seat-row${s ? '' : ' is-empty'}`;
+      if (s) {
+        const isMe = s.peerId === mpSession.myPeerId;
+        const tags = [];
+        if (s.isHost) tags.push('<span class="mp-tag host">HOST</span>');
+        if (isMe) tags.push('<span class="mp-tag">YOU</span>');
+        if (!s.isHost) {
+          tags.push(
+            s.ready
+              ? '<span class="mp-tag ready">✓ READY</span>'
+              : '<span class="mp-tag">WAITING</span>'
+          );
+        }
+        row.innerHTML = `
+          <div class="mp-seat-left">
+            <span class="mp-seat-dot f-${s.faction}"></span>
+            <span class="mp-seat-name"></span>
+          </div>
+          <div class="mp-seat-tags">${tags.join('')}</div>
+        `;
+        row.querySelector('.mp-seat-name').textContent = s.name;
+      } else {
+        const isThirdCpuSlot = roomState.mode === '3way' && i === 2 && seats.length >= 2;
+        row.innerHTML = `
+          <div class="mp-seat-left">
+            <span class="mp-seat-dot f-empty"></span>
+            <span class="mp-seat-name">${
+              isThirdCpuSlot ? 'Open Slot (Auto CPU Fill)' : 'Waiting for friend...'
+            }</span>
+          </div>
+          <div class="mp-seat-tags">${
+            isThirdCpuSlot ? '<span class="mp-tag cpu">CPU FILL</span>' : ''
+          }</div>
+        `;
+      }
+      mpSeatListEl.appendChild(row);
+    }
+  }
+
+  // Render conflict-free color picker
+  if (mpColorPickerEl) {
+    const takenByOthers = new Set(
+      (roomState.seats || [])
+        .filter((s) => s.peerId !== mpSession.myPeerId)
+        .map((s) => s.faction)
+    );
+    mpColorPickerEl.querySelectorAll('.mp-color-btn').forEach((btn) => {
+      const col = btn.dataset.mpColor;
+      const isMine = mySeat?.faction === col;
+      const isTaken = takenByOthers.has(col);
+      btn.classList.toggle('active', isMine);
+      btn.classList.toggle('taken', isTaken);
+      btn.disabled = isTaken;
+    });
+  }
+
+  // Host controls vs Guest summary
+  if (mpHostControlsEl) mpHostControlsEl.classList.toggle('hidden', !isHost);
+  if (mpGuestSummaryEl) mpGuestSummaryEl.classList.toggle('hidden', isHost);
+
+  if (isHost) {
+    if (mpModePickerEl) {
+      mpModePickerEl.querySelectorAll('.mp-seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mpMode === roomState.mode);
+      });
+    }
+    if (mpMapSelectEl) {
+      mpMapSelectEl.value = roomState.mapId;
+    }
+    if (btnMpReroll) {
+      btnMpReroll.classList.toggle('hidden', roomState.mapId !== 'random');
+    }
+  } else if (mpGuestSummaryEl) {
+    const mapObj = MAPS.find((m) => m.id === roomState.mapId);
+    const mapName =
+      roomState.mapId === 'random'
+        ? `Random Arena (${roomState.randomSeed})`
+        : mapObj?.name || roomState.mapId;
+    const modeName = roomState.mode === '1v1' ? '1v1 Duel' : '3-Way FFA';
+    mpGuestSummaryEl.textContent = `${modeName} · ${mapName}`;
+  }
+
+  // Start / Ready footer controls
+  if (btnMpStart) {
+    btnMpStart.classList.toggle('hidden', !isHost);
+    if (isHost) {
+      const check = mpSession.canHostStart();
+      btnMpStart.disabled = !check.ok;
+      if (mpLobbyStatusEl) {
+        mpLobbyStatusEl.textContent = check.ok
+          ? 'Everyone is ready — launch when you are!'
+          : check.reason;
+        mpLobbyStatusEl.classList.remove('error');
+      }
+    }
+  }
+  if (btnMpReady) {
+    btnMpReady.classList.toggle('hidden', isHost);
+    if (!isHost && mySeat) {
+      btnMpReady.classList.toggle('is-ready', Boolean(mySeat.ready));
+      btnMpReady.querySelector('span:last-child').textContent = mySeat.ready
+        ? '✓ READY!'
+        : 'READY UP';
+      if (mpLobbyStatusEl) {
+        mpLobbyStatusEl.textContent = mySeat.ready
+          ? 'Ready! Waiting for the Host to start...'
+          : 'Pick your color and tap Ready Up!';
+        mpLobbyStatusEl.classList.remove('error');
+      }
+    }
+  }
+}
+
+async function handleHostRoomClick() {
+  audio.unlock();
+  audio.playUiClick();
+  if (btnMpHost) btnMpHost.disabled = true;
+  if (btnMpJoin) btnMpJoin.disabled = true;
+  if (mpEntryStatusEl) {
+    mpEntryStatusEl.textContent = 'Creating room...';
+    mpEntryStatusEl.classList.remove('error');
+  }
+  try {
+    await mpSession.hostRoom({
+      playerName: getEffectivePlayerName('Host'),
+      mode: state.matchMode === '3way' ? '3way' : '1v1',
+      mapId: state.mapId,
+      randomSeed: state.randomSeed,
+      preferredFaction: state.playerFaction,
+      cpuDifficulty: state.difficulty,
+    });
+  } catch (err) {
+    showMpEntryView(err?.message || 'Could not create room. Please try again.', true);
+  }
+}
+
+async function handleJoinRoomClick(codeOverride = null) {
+  audio.unlock();
+  audio.playUiClick();
+  const code = normalizeRoomCode(codeOverride != null ? codeOverride : mpCodeInput?.value);
+  if (code.length !== 4) {
+    showMpEntryView('Enter a valid 4-character Room Code.', true);
+    return;
+  }
+  if (mpCodeInput) mpCodeInput.value = code;
+  if (btnMpHost) btnMpHost.disabled = true;
+  if (btnMpJoin) btnMpJoin.disabled = true;
+  if (mpEntryStatusEl) {
+    mpEntryStatusEl.textContent = `Connecting to Room ${code}...`;
+    mpEntryStatusEl.classList.remove('error');
+  }
+  try {
+    await mpSession.joinRoom(code, {
+      playerName: getEffectivePlayerName('Player'),
+    });
+  } catch (err) {
+    showMpEntryView(err?.message || `Could not join room ${code}.`, true);
+  }
+}
+
+if (btnOnline) btnOnline.addEventListener('click', () => openOnlineModal());
+if (btnCloseMp) btnCloseMp.addEventListener('click', closeOnlineModal);
+if (btnMpHost) btnMpHost.addEventListener('click', handleHostRoomClick);
+if (btnMpJoin) btnMpJoin.addEventListener('click', () => handleJoinRoomClick());
+
+if (mpCodeInput) {
+  mpCodeInput.addEventListener('input', () => {
+    mpCodeInput.value = normalizeRoomCode(mpCodeInput.value);
+  });
+  mpCodeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') handleJoinRoomClick();
+  });
+}
+
+if (mpNameInput) {
+  mpNameInput.addEventListener('change', () => {
+    getEffectivePlayerName('Commander');
+  });
+}
+
+if (btnMpShare) {
+  btnMpShare.addEventListener('click', async () => {
+    if (!mpSession.roomCode) return;
+    audio.unlock();
+    audio.playUiClick();
+    const url = buildRoomInviteUrl(mpSession.roomCode);
+    const text = `Join my Primal Color match! Room ${mpSession.roomCode}\n${url}`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: 'Primal Color Online', text });
+        showToast('Invite Shared!', COLORS.green);
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard?.writeText(url);
+      showToast(`Invite Link Copied (${mpSession.roomCode})!`, COLORS.green);
+    } catch {
+      showToast(`Share code: ${mpSession.roomCode}`, COLORS.yellow);
+    }
+  });
+}
+
+if (btnMpCopy) {
+  btnMpCopy.addEventListener('click', async () => {
+    if (!mpSession.roomCode) return;
+    audio.unlock();
+    audio.playUiClick();
+    try {
+      await navigator.clipboard?.writeText(mpSession.roomCode);
+      showToast(`Room Code ${mpSession.roomCode} Copied!`, COLORS.green);
+    } catch {
+      showToast(`Room Code: ${mpSession.roomCode}`, COLORS.yellow);
+    }
+  });
+}
+
+if (mpColorPickerEl) {
+  mpColorPickerEl.querySelectorAll('.mp-color-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      mpSession.pickFaction(btn.dataset.mpColor);
+    });
+  });
+}
+
+if (mpModePickerEl) {
+  mpModePickerEl.querySelectorAll('.mp-seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      mpSession.hostSetMode(btn.dataset.mpMode);
+    });
+  });
+}
+
+if (mpMapSelectEl) {
+  mpMapSelectEl.addEventListener('change', () => {
+    audio.unlock();
+    audio.playUiClick();
+    mpSession.hostSetMap(mpMapSelectEl.value);
+  });
+}
+
+if (btnMpReroll) {
+  btnMpReroll.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    mpSession.hostSetMap('random', true);
+    showToast(`New Seed: ${mpSession.roomState?.randomSeed || ''}`, COLORS.yellow);
+  });
+}
+
+if (btnMpStart) {
+  btnMpStart.addEventListener('click', () => {
+    audio.unlock();
+    mpSession.hostStartMatch();
+  });
+}
+
+if (btnMpReady) {
+  btnMpReady.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    mpSession.toggleReady();
+  });
+}
+
+if (btnMpLeave) {
+  btnMpLeave.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    mpSession.leave();
+    state.isOnline = false;
+    state.onlineRole = null;
+    showMpEntryView('Left the room.');
+  });
+}
+
+if (btnContinueCpu) {
+  btnContinueCpu.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    if (screenHostDroppedEl) screenHostDroppedEl.classList.add('hidden');
+    mpSession.leave();
+    state.isOnline = false;
+    state.onlineRole = null;
+    state.onlineMatchConfig = null;
+    if (state.sim) {
+      state.sim.convertToLocalVsAi();
+    }
+    if (btnSpeed) btnSpeed.classList.remove('hidden');
+    updateOnlineHudPill();
+    state.screen = 'playing';
+    state.lastFrameTime = performance.now();
+    audio.setAmbientActive(true, state.combatHeat);
+    showToast('Continuing locally vs CPU!', COLORS.green);
+  });
+}
+
+if (btnDroppedTitle) {
+  btnDroppedTitle.addEventListener('click', () => {
+    if (screenHostDroppedEl) screenHostDroppedEl.classList.add('hidden');
+    openStartScreen();
+  });
+}
+
+window.addEventListener('beforeunload', () => {
+  mpSession.leave();
+});
+window.addEventListener('pagehide', () => {
+  mpSession.leave();
+});
 
 /**
  * Progressive Web App installation & offline Service Worker registration.
@@ -1957,6 +2829,7 @@ function setupCarouselDesktopScroll() {
 
 // Initialize
 initPwa();
+populateMpMapSelect();
 setupCarouselDesktopScroll();
 renderer.resize();
 applySavedSettings();
@@ -1978,3 +2851,11 @@ updateRallyUI();
 createAttractSim();
 renderer.resize();
 requestAnimationFrame(frame);
+
+// Auto-open & join room when visiting a ?join=CODE invite link
+if (state.pendingJoinCode) {
+  const code = state.pendingJoinCode;
+  state.pendingJoinCode = null;
+  openOnlineModal(code);
+  handleJoinRoomClick(code);
+}

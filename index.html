@@ -101,6 +101,10 @@
 
           <!-- Top-Right: Unobtrusive Circular Glass Icon Controls -->
           <div class="hud-top-right">
+            <div id="hud-online-pill" class="hud-online-pill hidden" aria-live="polite">
+              <span class="online-dot" aria-hidden="true"></span>
+              <span id="hud-online-text">ONLINE</span>
+            </div>
             <button
               id="btn-speed"
               class="icon-glass-btn icon-speed-btn"
@@ -401,6 +405,16 @@
               <span class="daily-star" aria-hidden="true">★</span>
               <span id="daily-btn-label">DAILY</span>
               <span id="daily-streak-pill" class="daily-streak-pill hidden"></span>
+            </button>
+
+            <button
+              id="btn-online"
+              class="online-cta"
+              type="button"
+              title="Play Online with friends via Room Code"
+            >
+              <span class="online-dot" aria-hidden="true"></span>
+              <span>ONLINE</span>
             </button>
 
             <button
@@ -850,6 +864,186 @@
         </div>
       </section>
 
+      <!-- Online Multiplayer Room & Lobby Modal -->
+      <section
+        id="screen-multiplayer"
+        class="glass-backdrop hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mp-modal-title"
+      >
+        <div class="glass-modal mp-modal">
+          <div class="modal-header">
+            <div class="guide-title-group">
+              <span class="guide-badge mp-badge">ONLINE P2P</span>
+              <h2 id="mp-modal-title">PLAY WITH FRIENDS</h2>
+            </div>
+            <button
+              id="btn-close-mp"
+              class="icon-glass-btn icon-close-btn"
+              type="button"
+              aria-label="Close Online Menu"
+            >
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M6 6l12 12M18 6L6 18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <!-- View A: Create or Join Room -->
+          <div id="mp-entry-view" class="mp-view">
+            <div class="mp-field-row">
+              <label for="mp-name-input" class="mp-label">YOUR NAME</label>
+              <input
+                id="mp-name-input"
+                class="mp-input"
+                type="text"
+                maxlength="14"
+                placeholder="Commander"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+
+            <button id="btn-mp-host" class="play-cta modal-primary mp-host-btn" type="button">
+              <span class="play-sheen" aria-hidden="true"></span>
+              <span>HOST ROOM</span>
+            </button>
+
+            <div class="mp-divider"><span>OR JOIN WITH CODE</span></div>
+
+            <div class="mp-join-row">
+              <input
+                id="mp-code-input"
+                class="mp-input mp-code-input"
+                type="text"
+                maxlength="4"
+                placeholder="ABCD"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                aria-label="4-letter room code"
+              />
+              <button id="btn-mp-join" class="glass-btn mp-join-btn" type="button">JOIN</button>
+            </div>
+
+            <p id="mp-entry-status" class="mp-status-note" role="status" aria-live="polite">
+              Direct encrypted P2P connection — share a 4-letter code or invite link!
+            </p>
+          </div>
+
+          <!-- View B: Active Room Lobby -->
+          <div id="mp-lobby-view" class="mp-view hidden">
+            <div class="mp-room-banner">
+              <div class="mp-code-block">
+                <span class="mp-label">ROOM CODE</span>
+                <strong id="mp-room-code" class="mp-room-code">----</strong>
+              </div>
+              <div class="mp-share-group">
+                <button id="btn-mp-share" class="glass-btn mp-share-btn" type="button">
+                  SHARE INVITE
+                </button>
+                <button id="btn-mp-copy" class="glass-btn mp-copy-btn" type="button">
+                  COPY CODE
+                </button>
+              </div>
+            </div>
+
+            <div class="mp-section">
+              <div class="mp-section-head">
+                <span class="mp-label">PLAYERS</span>
+                <span id="mp-lobby-ping" class="mp-ping-chip hidden">0ms</span>
+              </div>
+              <div id="mp-seat-list" class="mp-seat-list"></div>
+            </div>
+
+            <div class="mp-section">
+              <span class="mp-label">PICK YOUR COLOR</span>
+              <div id="mp-color-picker" class="mp-color-picker" role="radiogroup" aria-label="Pick faction color">
+                <button type="button" class="mp-color-btn mp-c-red" data-mp-color="red">
+                  <span class="mp-color-dot"></span><span>RED</span>
+                </button>
+                <button type="button" class="mp-color-btn mp-c-yellow" data-mp-color="yellow">
+                  <span class="mp-color-dot"></span><span>YELLOW</span>
+                </button>
+                <button type="button" class="mp-color-btn mp-c-blue" data-mp-color="blue">
+                  <span class="mp-color-dot"></span><span>BLUE</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Host-Only Match Controls -->
+            <div id="mp-host-controls" class="mp-section">
+              <span class="mp-label">MATCH SETTINGS</span>
+              <div class="mp-host-grid">
+                <div id="mp-mode-picker" class="mp-seg-group" role="radiogroup" aria-label="Online mode">
+                  <button type="button" class="mp-seg-btn active" data-mp-mode="1v1">1v1 DUEL</button>
+                  <button type="button" class="mp-seg-btn" data-mp-mode="3way">3-WAY FFA</button>
+                </div>
+                <div class="mp-map-row">
+                  <select id="mp-map-select" class="mp-select" aria-label="Select online arena"></select>
+                  <button
+                    id="btn-mp-reroll"
+                    class="glass-btn mp-reroll-btn hidden"
+                    type="button"
+                    title="Generate new Random Arena seed"
+                  >
+                    ↻
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Guest Read-Only Match Summary -->
+            <div id="mp-guest-summary" class="mp-guest-summary hidden"></div>
+
+            <p id="mp-lobby-status" class="mp-status-note" role="status" aria-live="polite"></p>
+
+            <div class="modal-actions mp-lobby-actions">
+              <button id="btn-mp-start" class="play-cta modal-primary hidden" type="button">
+                <span class="play-sheen" aria-hidden="true"></span>
+                <span>START MATCH</span>
+              </button>
+              <button id="btn-mp-ready" class="play-cta modal-primary hidden" type="button">
+                <span class="play-sheen" aria-hidden="true"></span>
+                <span>READY UP</span>
+              </button>
+              <button id="btn-mp-leave" class="glass-btn" type="button">Leave Room</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Host Disconnected Recovery Modal (Guest) -->
+      <section
+        id="screen-host-dropped"
+        class="glass-backdrop hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="host-dropped-title"
+      >
+        <div class="glass-modal gameover-modal">
+          <div class="gameover-badge">CONNECTION LOST</div>
+          <h2 id="host-dropped-title" class="gameover-title">HOST DISCONNECTED</h2>
+          <p class="gameover-sub">
+            The match host left the room. You can finish this battle against CPU right from where you left off, or return to the title screen.
+          </p>
+          <div class="modal-actions">
+            <button id="btn-continue-cpu" class="play-cta modal-primary" type="button">
+              <span class="play-sheen" aria-hidden="true"></span>
+              <span>CONTINUE VS CPU</span>
+            </button>
+            <button id="btn-dropped-title" class="glass-btn" type="button">Title Screen</button>
+          </div>
+        </div>
+      </section>
+
       <!-- Frosted Glass Victory / Defeat Celebration Overlay -->
       <section
         id="screen-gameover"
@@ -903,6 +1097,7 @@
               <span>NEXT ARENA</span>
             </button>
             <button id="btn-rematch" class="play-cta modal-primary" type="button">REMATCH</button>
+            <button id="btn-gameover-lobby" class="glass-btn hidden" type="button">Lobby</button>
             <button id="btn-gameover-setup" class="glass-btn" type="button">Arenas</button>
           </div>
         </div>
