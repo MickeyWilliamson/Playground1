@@ -17,8 +17,41 @@ import { SIM_CONFIG } from '../config.js';
 const TAP_MAX_DIST = 16;
 const TAP_MAX_MS = 280;
 const DOUBLE_TAP_MS = 340;
-const UPGRADE_PILL_HALF_W = 62;
-const UPGRADE_PILL_HALF_H = 30;
+const UPGRADE_PILL_HALF_W = 46;
+const UPGRADE_PILL_HALF_H = 24;
+
+/**
+ * Computes the camera-upright arena coordinates of a tower's floating ▲ UPGRADE pill.
+ */
+export function getUpgradePillPos(tower, upVec = { x: 0, y: -1 }) {
+  const ux = Number.isFinite(upVec?.x) ? upVec.x : 0;
+  const uy = Number.isFinite(upVec?.y) ? upVec.y : -1;
+  const len = Math.hypot(ux, uy) || 1;
+  const radius = Number.isFinite(tower?.radius) ? tower.radius : SIM_CONFIG.towerRadius;
+  const dist = radius + 36;
+  return {
+    x: tower.x + (ux / len) * dist,
+    y: tower.y + (uy / len) * dist,
+  };
+}
+
+function detectInitialInputMode() {
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches
+    ) {
+      return 'touch';
+    }
+    if (typeof navigator !== 'undefined' && Number(navigator.maxTouchPoints) > 0) {
+      return 'touch';
+    }
+  } catch {
+    // Safe fallback in non-browser environments
+  }
+  return 'mouse';
+}
 
 export class PointerController {
   constructor(canvas, getSim, screenToArena, callbacks = {}) {
@@ -27,6 +60,7 @@ export class PointerController {
     this.screenToArena = screenToArena;
     this.callbacks = callbacks;
 
+    this.inputMode = detectInitialInputMode();
     this.sendFraction = SIM_CONFIG.sendFraction;
     this.rallyMode = false;
 
@@ -38,12 +72,14 @@ export class PointerController {
     this._preDownTapSelectedIds = [];
     this.originTowerId = null;
     this.hoverTowerId = null;
+    this.hoverUpgradeTowerId = null;
     this.snappedTargetId = null;
     this.cursor = { x: 0, y: 0 };
 
     this._pointerDownPos = { x: 0, y: 0 };
     this._pointerDownTime = 0;
     this._movedBeyondTap = false;
+    this._hadChainInDrag = false;
 
     // Hold-to-rally tracking
     this._holdTargetId = null;
@@ -63,19 +99,36 @@ export class PointerController {
     canvas.addEventListener('pointerdown', this._onPointerDown);
     canvas.addEventListener('contextmenu', this._onContextMenu);
     canvas.addEventListener('wheel', this._onWheel, { passive: false });
-    window.addEventListener('pointermove', this._onPointerMove);
-    window.addEventListener('pointerup', this._onPointerUp);
-    window.addEventListener('pointercancel', this._onPointerCancel);
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pointermove', this._onPointerMove);
+      window.addEventListener('pointerup', this._onPointerUp);
+      window.addEventListener('pointercancel', this._onPointerCancel);
+    }
   }
 
   destroy() {
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     this.canvas.removeEventListener('contextmenu', this._onContextMenu);
     this.canvas.removeEventListener('wheel', this._onWheel);
-    window.removeEventListener('pointermove', this._onPointerMove);
-    window.removeEventListener('pointerup', this._onPointerUp);
-    window.removeEventListener('pointercancel', this._onPointerCancel);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pointermove', this._onPointerMove);
+      window.removeEventListener('pointerup', this._onPointerUp);
+      window.removeEventListener('pointercancel', this._onPointerCancel);
+    }
     this._setCursor('default');
+  }
+
+  getInputMode() {
+    return this.inputMode;
+  }
+
+  _syncInputModeFromEvent(e) {
+    if (!e || !e.pointerType) return;
+    const nextMode = e.pointerType === 'touch' ? 'touch' : 'mouse';
+    if (nextMode !== this.inputMode) {
+      this.inputMode = nextMode;
+      this.callbacks.onInputModeChange?.(this.inputMode);
+    }
   }
 
   _setCursor(cursor) {
@@ -92,6 +145,7 @@ export class PointerController {
     this.originTowerId = null;
     this.snappedTargetId = null;
     this._movedBeyondTap = false;
+    this._hadChainInDrag = false;
     this._holdTargetId = null;
     this._holdStartTime = null;
     this._preDownTapSelectedIds = [];
@@ -106,6 +160,7 @@ export class PointerController {
   reset() {
     this.tapSelectedIds = [];
     this.hoverTowerId = null;
+    this.hoverUpgradeTowerId = null;
     this._lastTapTowerId = null;
     this._lastTapTime = 0;
     this._clearDragState();
@@ -214,26 +269,35 @@ export class PointerController {
     const up = this._getScreenUpVector();
     return {
       tower,
-      pos: {
-        x: tower.x + up.x * (tower.radius + 34),
-        y: tower.y + up.y * (tower.radius + 34),
-      },
+      pos: getUpgradePillPos(tower, up),
     };
   }
 
   _isPointOnUpgradeButton(pt, sim) {
-    const { tower, pos } = this._getUpgradeButtonInfo(sim);
-    if (!tower || !pos) return null;
+    if (!sim || sim.status !== 'playing' || this.isDragging) return null;
     const up = this._getScreenUpVector();
     const right = { x: -up.y, y: up.x };
-    const dx = pt.x - pos.x;
-    const dy = pt.y - pos.y;
-    const alongRight = Math.abs(dx * right.x + dy * right.y);
-    const alongUp = Math.abs(dx * up.x + dy * up.y);
-    if (alongRight <= UPGRADE_PILL_HALF_W && alongUp <= UPGRADE_PILL_HALF_H) {
-      return tower;
+
+    let bestTower = null;
+    let bestDistSq = Infinity;
+
+    for (let i = 0; i < sim.towers.length; i++) {
+      const t = sim.towers[i];
+      if (t.owner !== sim.playerFaction || !t.canUpgrade) continue;
+      const pos = getUpgradePillPos(t, up);
+      const dx = pt.x - pos.x;
+      const dy = pt.y - pos.y;
+      const alongRight = Math.abs(dx * right.x + dy * right.y);
+      const alongUp = Math.abs(dx * up.x + dy * up.y);
+      if (alongRight <= UPGRADE_PILL_HALF_W && alongUp <= UPGRADE_PILL_HALF_H) {
+        const dSq = dx * dx + dy * dy;
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestTower = t;
+        }
+      }
     }
-    return null;
+    return bestTower;
   }
 
   _findTowerAt(ax, ay, radius = SIM_CONFIG.towerHitRadius) {
@@ -280,6 +344,8 @@ export class PointerController {
   }
 
   _onPointerDown(e) {
+    this._syncInputModeFromEvent(e);
+
     if (this.activePointerId !== null) return;
 
     const sim = this.getSim();
@@ -297,7 +363,7 @@ export class PointerController {
     this.cursor = pt;
     this.tapSelectedIds = this._pruneOwnedIds(this.tapSelectedIds, sim);
 
-    // 1. Check floating canvas "▲ UPGRADE" pill first (left click / touch)
+    // 1. Check floating canvas "▲ UPGRADE" pill on ANY upgrade-ready friendly tower first
     if (isPrimary) {
       const upgradeTower = this._isPointOnUpgradeButton(pt, sim);
       if (upgradeTower) {
@@ -326,10 +392,12 @@ export class PointerController {
         this.originTowerId = tower.id;
         this.selectedTowerIds = [tower.id];
         this.hoverTowerId = tower.id;
+        this.hoverUpgradeTowerId = null;
         this.snappedTargetId = tower.id;
         this._pointerDownPos = { x: pt.x, y: pt.y };
         this._pointerDownTime = performance.now();
         this._movedBeyondTap = false;
+        this._hadChainInDrag = false;
         this._setCursor('grabbing');
       } else {
         // Right-click empty space clears selection & rally mode
@@ -346,14 +414,23 @@ export class PointerController {
       if (tapTarget && tapTarget.owner !== sim.playerFaction) {
         e.preventDefault();
         const frac = e.shiftKey ? 1.0 : this.sendFraction;
+        const sources = [...this.tapSelectedIds];
         if (this.rallyMode) {
-          for (let i = 0; i < this.tapSelectedIds.length; i++) {
-            sim.setRally(sim.playerFaction, this.tapSelectedIds[i], tapTarget.id);
+          for (let i = 0; i < sources.length; i++) {
+            sim.setRally(sim.playerFaction, sources[i], tapTarget.id);
           }
-          this.callbacks.onRallySet?.(this.tapSelectedIds, tapTarget.id);
+          this.callbacks.onRallySet?.(sources, tapTarget.id);
         } else {
-          const sent = sim.dispatchWave(sim.playerFaction, this.tapSelectedIds, tapTarget.id, frac);
-          if (sent > 0) this.callbacks.onDispatch?.(sent, tapTarget.id);
+          const sent = sim.dispatchWave(sim.playerFaction, sources, tapTarget.id, frac);
+          if (sent > 0) {
+            this.callbacks.onDispatch?.(sent, tapTarget.id);
+            this.callbacks.onWaveDispatched?.({
+              sourceIds: sources,
+              targetId: tapTarget.id,
+              sendFraction: frac,
+              isChain: sources.length > 1,
+            });
+          }
         }
         this.tapSelectedIds = [];
         this._lastTapTowerId = null;
@@ -383,10 +460,12 @@ export class PointerController {
       this.originTowerId = tower.id;
       this.selectedTowerIds = [tower.id];
       this.hoverTowerId = tower.id;
+      this.hoverUpgradeTowerId = null;
       this.snappedTargetId = tower.id;
       this._pointerDownPos = { x: pt.x, y: pt.y };
       this._pointerDownTime = performance.now();
       this._movedBeyondTap = false;
+      this._hadChainInDrag = false;
       this._holdTargetId = null;
       this._holdStartTime = null;
       this._setCursor('grabbing');
@@ -401,13 +480,17 @@ export class PointerController {
     if (!this.isDragging) {
       if (!sim || sim.status !== 'playing') {
         this.hoverTowerId = null;
+        this.hoverUpgradeTowerId = null;
         this._setCursor('default');
         return;
       }
       this.cursor = pt;
       this.tapSelectedIds = this._pruneOwnedIds(this.tapSelectedIds, sim);
 
-      if (this._isPointOnUpgradeButton(pt, sim)) {
+      const pillTower = this._isPointOnUpgradeButton(pt, sim);
+      this.hoverUpgradeTowerId = pillTower ? pillTower.id : null;
+      if (pillTower) {
+        this.hoverTowerId = pillTower.id;
         this._setCursor('pointer');
         return;
       }
@@ -463,6 +546,9 @@ export class PointerController {
         !this.selectedTowerIds.includes(directHover.id)
       ) {
         this.selectedTowerIds.push(directHover.id);
+        if (this.selectedTowerIds.length > 1) {
+          this._hadChainInDrag = true;
+        }
         this.callbacks.onSelectAdd?.(this.selectedTowerIds.length, directHover);
       }
     }
@@ -516,7 +602,10 @@ export class PointerController {
             sim.setRally(sim.playerFaction, this.originTowerId, target.id);
             this.callbacks.onRallySet?.([this.originTowerId], target.id);
           } else {
-            this.callbacks.onCancel?.();
+            this.callbacks.onCancel?.({
+              originTowerId: this.originTowerId,
+              wasChain: false,
+            });
           }
         }
         this._clearDragState();
@@ -557,7 +646,15 @@ export class PointerController {
               this.callbacks.onRallySet?.(sources, tappedId);
             } else {
               const sent = sim.dispatchWave(sim.playerFaction, sources, tappedId, frac);
-              if (sent > 0) this.callbacks.onDispatch?.(sent, tappedId);
+              if (sent > 0) {
+                this.callbacks.onDispatch?.(sent, tappedId);
+                this.callbacks.onWaveDispatched?.({
+                  sourceIds: [...sources],
+                  targetId: tappedId,
+                  sendFraction: frac,
+                  isChain: sources.length > 1,
+                });
+              }
             }
           }
           this.tapSelectedIds = [];
@@ -591,11 +688,22 @@ export class PointerController {
             } else {
               const frac = e.shiftKey ? 1.0 : this.sendFraction;
               const sent = sim.dispatchWave(sim.playerFaction, sources, target.id, frac);
-              if (sent > 0) this.callbacks.onDispatch?.(sent, target.id);
+              if (sent > 0) {
+                this.callbacks.onDispatch?.(sent, target.id);
+                this.callbacks.onWaveDispatched?.({
+                  sourceIds: [...sources],
+                  targetId: target.id,
+                  sendFraction: frac,
+                  isChain: sources.length > 1,
+                });
+              }
             }
           }
         } else {
-          this.callbacks.onCancel?.();
+          this.callbacks.onCancel?.({
+            originTowerId: this.originTowerId,
+            wasChain: this._hadChainInDrag || this.selectedTowerIds.length > 1,
+          });
         }
 
         this.tapSelectedIds = [];
@@ -613,10 +721,18 @@ export class PointerController {
 
     // Restore clean hover cursor immediately after pointerup
     if (sim && sim.status === 'playing') {
-      const hovered = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.towerHitRadius);
-      this.hoverTowerId = hovered ? hovered.id : null;
-      this._setCursor(hovered && hovered.owner === sim.playerFaction ? 'grab' : 'default');
+      const pillTower = this._isPointOnUpgradeButton(pt, sim);
+      this.hoverUpgradeTowerId = pillTower ? pillTower.id : null;
+      if (pillTower) {
+        this.hoverTowerId = pillTower.id;
+        this._setCursor('pointer');
+      } else {
+        const hovered = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.towerHitRadius);
+        this.hoverTowerId = hovered ? hovered.id : null;
+        this._setCursor(hovered && hovered.owner === sim.playerFaction ? 'grab' : 'default');
+      }
     } else {
+      this.hoverUpgradeTowerId = null;
       this._setCursor('default');
     }
   }
@@ -637,6 +753,7 @@ export class PointerController {
     if (!sim || sim.status !== 'playing') {
       return {
         mode: 'idle',
+        inputMode: this.inputMode,
         isDragging: false,
         isRallyAction: this.rallyMode,
         rallyMode: this.rallyMode,
@@ -646,6 +763,7 @@ export class PointerController {
         validSourceIds: [],
         originTowerId: null,
         hoverTowerId: null,
+        hoverUpgradeTowerId: null,
         targetTower: null,
         isSnapped: false,
         isCancel: false,
@@ -684,6 +802,7 @@ export class PointerController {
 
       return {
         mode: 'dragging',
+        inputMode: this.inputMode,
         isDragging: true,
         isRallyAction,
         rallyMode: this.rallyMode,
@@ -693,6 +812,7 @@ export class PointerController {
         validSourceIds: validSources,
         originTowerId: this.originTowerId,
         hoverTowerId: this.hoverTowerId,
+        hoverUpgradeTowerId: null,
         targetTower: target,
         isSnapped,
         isCancel,
@@ -737,6 +857,7 @@ export class PointerController {
 
     return {
       mode: hasSelection ? 'selected' : 'idle',
+      inputMode: this.inputMode,
       isDragging: false,
       isRallyAction: this.rallyMode,
       rallyMode: this.rallyMode,
@@ -746,6 +867,7 @@ export class PointerController {
       validSourceIds: validSources,
       originTowerId: hasSelection ? this.tapSelectedIds[0] : null,
       hoverTowerId: this.hoverTowerId,
+      hoverUpgradeTowerId: this.hoverUpgradeTowerId,
       targetTower,
       isSnapped: Boolean(targetTower),
       isCancel: false,

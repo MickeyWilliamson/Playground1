@@ -8,6 +8,7 @@ export const PROGRESS_STORAGE_KEY = 'primal_color_progress_v2';
 function createEmptyProgress() {
   return {
     version: 2,
+    tutorialCompleted: false,
     maps: {},
     totals: {
       matches: 0,
@@ -40,6 +41,7 @@ export function loadProgress() {
     if (!parsed || typeof parsed !== 'object') return createEmptyProgress();
     return {
       version: 2,
+      tutorialCompleted: Boolean(parsed.tutorialCompleted),
       maps: parsed.maps && typeof parsed.maps === 'object' ? parsed.maps : {},
       totals: {
         matches: Number(parsed.totals?.matches) || 0,
@@ -62,6 +64,19 @@ function saveProgress(progress) {
   } catch {
     // Quota exceeded or disabled
   }
+}
+
+export function hasCompletedTutorial() {
+  return Boolean(loadProgress().tutorialCompleted);
+}
+
+export function markTutorialCompleted() {
+  const progress = loadProgress();
+  if (!progress.tutorialCompleted) {
+    progress.tutorialCompleted = true;
+    saveProgress(progress);
+  }
+  return progress;
 }
 
 export function getMapBest(progress, mapId) {

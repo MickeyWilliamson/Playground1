@@ -32,8 +32,10 @@ export class GameSim {
       ? options.playerFaction
       : 'red';
     this.difficultyId = options.difficulty || 'normal';
-    this.mapDef = getMapById(options.mapId || 'classic_triad');
+    this.mapDef = options.mapDef || getMapById(options.mapId || 'classic_triad');
     this.aiControlsPlayer = Boolean(options.aiControlsPlayer);
+    this.disableAi = Boolean(options.disableAi);
+    this.suppressEndConditions = Boolean(options.suppressEndConditions);
 
     this.arenaWidth = this.mapDef.arenaWidth || SIM_CONFIG.arenaWidth;
     this.arenaHeight = this.mapDef.arenaHeight || SIM_CONFIG.arenaHeight;
@@ -46,7 +48,9 @@ export class GameSim {
       this.rng
     );
 
-    this.ai = new AIController(this.difficultyId, this.cpuPersonalities, this.rng);
+    this.ai = this.disableAi
+      ? null
+      : new AIController(this.difficultyId, this.cpuPersonalities, this.rng);
     this.spatialHash = new SpatialHash(SIM_CONFIG.spatialCellSize);
 
     this.nextTroopId = 1;
@@ -181,6 +185,15 @@ export class GameSim {
     });
 
     this._syncTowerUpgradeFlags();
+
+    // Pre-mark any primary faction not present on this map (e.g. 2-faction tutorial arena)
+    const initialSummary = this.getFactionSummary();
+    for (let i = 0; i < FACTIONS.length; i++) {
+      const fac = FACTIONS[i];
+      if (initialSummary[fac].towers === 0 && initialSummary[fac].troops === 0) {
+        this.eliminatedFactions.add(fac);
+      }
+    }
   }
 
   emit(event) {
@@ -192,6 +205,20 @@ export class GameSim {
     const out = this.events;
     this.events = [];
     return out;
+  }
+
+  /**
+   * Grants `count` orbiting garrison troops directly to `towerId` (used for scripted tutorial beats).
+   */
+  grantTroops(towerId, count) {
+    const tower = this.towersById.get(towerId);
+    if (!tower || !Number.isFinite(count) || count <= 0) return 0;
+    const n = Math.floor(count);
+    for (let i = 0; i < n; i++) {
+      this._spawnTroopAtTower(tower);
+    }
+    this._recountGarrisons();
+    return n;
   }
 
   _spawnTroopAtTower(tower) {
@@ -592,7 +619,9 @@ export class GameSim {
     this._stepMomentum(dt);
 
     // 2. AI tactical thinking
-    this.ai.step(this, dt);
+    if (!this.disableAi && this.ai) {
+      this.ai.step(this, dt);
+    }
 
     // 3. Persistent Supply / Rally auto-dispatch
     this._stepRallies(dt);
@@ -1232,6 +1261,7 @@ export class GameSim {
   }
 
   _checkEndConditions() {
+    if (this.suppressEndConditions) return;
     const summary = this.getFactionSummary();
     const aliveFactions = [];
 

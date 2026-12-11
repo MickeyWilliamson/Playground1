@@ -622,6 +622,21 @@ export class SynthAudio {
     });
   }
 
+  playTutorialStepComplete() {
+    const notes = [587.33, 739.99, 880.0];
+    notes.forEach((n, idx) => {
+      this._voice({
+        freq: n,
+        duration: 0.24,
+        type: idx === 2 ? 'sine' : 'triangle',
+        gain: 0.15,
+        delay: idx * 0.055,
+        filterFreq: 4000,
+        sendWet: 0.6,
+      });
+    });
+  }
+
   playVictory() {
     const chord = [293.66, 369.99, 440.0, 587.33, 739.99, 880.0];
     chord.forEach((n, idx) => {
