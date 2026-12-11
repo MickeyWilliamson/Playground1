@@ -174,11 +174,23 @@ export class CanvasRenderer {
     // Smooth faction ambient nebula weights
     this.nebulaWeights = { red: 0.33, yellow: 0.33, blue: 0.34 };
 
-    // Procedurally varied asymmetric Memphis backdrop (refreshes per match / arena)
+    // Visual accessibility & backdrop style preferences
+    this.backgroundStyle = 'vibrant'; // 'vibrant' | 'minimal'
+    this.colorblindMode = false;
+
+    // Procedurally varied asymmetric backdrop (refreshes per match / arena)
     this.backdrop = buildBackdropComposition(Math.floor(Math.random() * 99991) + 1);
 
     this.glowSprites = this._buildGlowSprites();
     this.resize();
+  }
+
+  setBackgroundStyle(style) {
+    this.backgroundStyle = style === 'minimal' ? 'minimal' : 'vibrant';
+  }
+
+  setColorblindMode(enabled) {
+    this.colorblindMode = Boolean(enabled);
   }
 
   randomizeBackdrop(seed = null) {
@@ -436,7 +448,7 @@ export class CanvasRenderer {
       this.particles.render(ctx);
 
       // LAYER 8 — Upright Battle Callouts, Archetype Micro-Tag, Launch Preview & Upgrade Pills
-      this._drawLayer8WorldUI(ctx, sim, inputState, tutorialState);
+      this._drawLayer8WorldUI(ctx, sim, inputState, tutorialState, opts?.introCountdown || 0);
     }
 
     ctx.restore();
@@ -599,7 +611,7 @@ export class CanvasRenderer {
         ctx.clip();
 
         ctx.strokeStyle = ramp.core;
-        ctx.globalAlpha = 0.24;
+        ctx.globalAlpha = this.backgroundStyle === 'minimal' ? 0.13 : 0.24;
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         const startX = Math.floor((scr.x - radiusPx - offX) / gridStep) * gridStep + offX;
@@ -617,7 +629,7 @@ export class CanvasRenderer {
         ctx.stroke();
 
         // Tiny bright primary + marks at grid intersections
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = this.backgroundStyle === 'minimal' ? 0.2 : 0.42;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         for (let x = startX; x <= scr.x + radiusPx; x += gridStep) {
@@ -636,25 +648,27 @@ export class CanvasRenderer {
     ctx.restore(); // end diagonal grid clip
 
     // Crisp playful primary-tinted diagonal cut hairlines framing the asymmetric grid edges
-    ctx.save();
-    for (let r = 0; r < regions.length; r++) {
-      const poly = regions[r];
-      const cutColor =
-        r === 0 ? getRamp(this.backdrop.edgeAccentColor).core : getRamp(this.backdrop.secondAccentColor).core;
-      ctx.strokeStyle = cutColor;
-      ctx.globalAlpha = r === 0 ? 0.28 : 0.22;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash(r === 0 ? [10, 8] : [5, 7]);
-      ctx.beginPath();
-      ctx.moveTo(poly[0][0], poly[0][1]);
-      for (let p = 1; p < poly.length; p++) {
-        ctx.lineTo(poly[p][0], poly[p][1]);
+    if (this.backgroundStyle !== 'minimal') {
+      ctx.save();
+      for (let r = 0; r < regions.length; r++) {
+        const poly = regions[r];
+        const cutColor =
+          r === 0 ? getRamp(this.backdrop.edgeAccentColor).core : getRamp(this.backdrop.secondAccentColor).core;
+        ctx.strokeStyle = cutColor;
+        ctx.globalAlpha = r === 0 ? 0.24 : 0.18;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash(r === 0 ? [10, 8] : [5, 7]);
+        ctx.beginPath();
+        ctx.moveTo(poly[0][0], poly[0][1]);
+        for (let p = 1; p < poly.length; p++) {
+          ctx.lineTo(poly[p][0], poly[p][1]);
+        }
+        ctx.closePath();
+        ctx.stroke();
       }
-      ctx.closePath();
-      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
     }
-    ctx.setLineDash([]);
-    ctx.restore();
 
     // Faint central geometric orbital guide ring in world proportions (pure atmosphere)
     if (sim) {
@@ -676,10 +690,20 @@ export class CanvasRenderer {
      LAYER 1 — STRICT-RYB SCATTERED PILL SPRINKLES & GEOMETRIC GRAPHIC ACCENTS
      ========================================================================= */
   _drawLayer1MemphisParallax(ctx) {
+    if (this.backgroundStyle === 'minimal') return;
+
     const w = this.width;
     const h = this.height;
     const scaleFactor = Math.max(0.75, Math.min(1.18, Math.min(w, h) / 740));
     const { pills, motifs } = this.backdrop;
+    const isPlaying = this.mode === 'playing';
+    const centerAtten = (px, py) => {
+      if (!isPlaying) return 1;
+      const dx = (px - w * 0.5) / (w * 0.45);
+      const dy = (py - h * 0.5) / (h * 0.45);
+      const d = Math.min(1, Math.hypot(dx, dy));
+      return 0.42 + 0.58 * d * d;
+    };
 
     ctx.save();
 
@@ -697,11 +721,12 @@ export class CanvasRenderer {
       const len = p.len * scaleFactor;
       const thick = p.thick * scaleFactor;
       const ramp = getRamp(p.color);
+      const atten = centerAtten(px, py);
 
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(p.rot + Math.sin(this.time * 0.28 + p.phase) * 0.08);
-      ctx.globalAlpha = p.hollow ? 0.3 : 0.24;
+      ctx.globalAlpha = (p.hollow ? 0.28 : 0.22) * atten;
 
       ctx.beginPath();
       ctx.roundRect(-len * 0.5, -thick * 0.5, len, thick, thick * 0.5);
@@ -1778,6 +1803,52 @@ export class CanvasRenderer {
       ctx.fillStyle = COLORS.white;
       ctx.fillText(String(t.garrison), 0, 1);
 
+      // Optional Colorblind Faction Emblem (non-archetype high-contrast symbol below numeral)
+      if (this.colorblindMode && t.owner !== 'neutral') {
+        const ey = Math.min(baseR - 7, medR + 6.5);
+        ctx.save();
+        ctx.translate(0, ey);
+        ctx.fillStyle = '#070912';
+        ctx.strokeStyle = '#070912';
+        ctx.lineCap = 'round';
+        if (t.owner === 'red') {
+          // Bold diagonal slash ╱
+          ctx.lineWidth = 4.6;
+          ctx.beginPath();
+          ctx.moveTo(-4.5, 3.5);
+          ctx.lineTo(4.5, -3.5);
+          ctx.stroke();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2.3;
+          ctx.stroke();
+        } else if (t.owner === 'yellow') {
+          // Crisp twin dots ••
+          for (const dx of [-4.2, 4.2]) {
+            ctx.beginPath();
+            ctx.arc(dx, 0, 3.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(dx, 0, 2.0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#070912';
+          }
+        } else if (t.owner === 'blue') {
+          // Bold plus cross ✚
+          ctx.lineWidth = 4.4;
+          ctx.beginPath();
+          ctx.moveTo(-4.5, 0);
+          ctx.lineTo(4.5, 0);
+          ctx.moveTo(0, -4.5);
+          ctx.lineTo(0, 4.5);
+          ctx.stroke();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       ctx.restore(); // end squash/stretch scale
 
       // 5H. Soft-cap indicator diamond tucked neatly at lower rim when at/above spawn cap
@@ -2344,9 +2415,14 @@ export class CanvasRenderer {
     }
   }
 
-  _drawLayer8WorldUI(ctx, sim, inputState, tutorialState = null) {
+  _drawLayer8WorldUI(ctx, sim, inputState, tutorialState = null, introCountdown = 0) {
     // 8.0. Post-troops Tier II / III ★ crown badges (never covered by orbiting troops)
     this._drawTierCrownBadges(ctx, sim);
+
+    // 8.0B. Pre-match READY→FIGHT "YOUR BASE" pulsing beacon so players spot home instantly
+    if (introCountdown > 0 && sim.playerFaction) {
+      this._drawIntroBaseBeacon(ctx, sim, introCountdown);
+    }
 
     // 8A. Pooled battle callouts (kept camera-upright)
     this.particles.renderCallouts(ctx, -this.cameraRot);
@@ -2416,6 +2492,56 @@ export class CanvasRenderer {
     } else if (inputState.isDragging && inputState.isCancel && inputState.cursor) {
       this._drawCancelCursorCue(ctx, sim, inputState);
     }
+  }
+
+  _drawIntroBaseBeacon(ctx, sim, introCountdown) {
+    const base = (sim.towers || []).find((t) => t.owner === sim.playerFaction);
+    if (!base) return;
+    const ramp = getRamp(sim.playerFaction);
+    const up = this.getScreenUpVector();
+    const uiScale = Math.min(1.55, this.getUiBadgeScale());
+    const pulse = (this.time * 2.2) % 1;
+    const fade = Math.min(1, introCountdown / 0.35);
+
+    ctx.save();
+    // Expanding radar beacon ring around home base
+    ctx.strokeStyle = '#FFF5A8';
+    ctx.globalAlpha = (1 - pulse) * 0.85 * fade;
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(base.x, base.y, (base.radius || 38) + 18 + pulse * 58, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp upright YOUR BASE pill above home base
+    const bx = base.x + up.x * ((base.radius || 38) + 48);
+    const by = base.y + up.y * ((base.radius || 38) + 48);
+    ctx.translate(bx, by);
+    if (this.cameraRot) ctx.rotate(-this.cameraRot);
+    ctx.scale(uiScale, uiScale);
+    ctx.globalAlpha = fade;
+
+    const label = '★ YOUR BASE';
+    ctx.font = '800 11.5px "Space Grotesk", Arial, sans-serif';
+    const pw = Math.max(96, ctx.measureText(label).width + 20);
+    const ph = 24;
+    ctx.fillStyle = '#070912';
+    ctx.beginPath();
+    ctx.roundRect(-pw * 0.5 + 2.5, -ph * 0.5 + 2.5, pw, ph, 12);
+    ctx.fill();
+
+    ctx.fillStyle = ramp.core;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = sim.playerFaction === 'yellow' ? '#070912' : '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, 0.5);
+    ctx.restore();
   }
 
   _drawRallyCancelChips(ctx, sim, inputState) {

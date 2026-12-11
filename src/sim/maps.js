@@ -12,9 +12,77 @@
  */
 
 import { SIM_CONFIG } from '../config.js';
+import { buildNavGraph } from './steering.js';
 
 const W = SIM_CONFIG.arenaWidth; // 1600
 const H = SIM_CONFIG.arenaHeight; // 960
+
+/**
+ * Deterministic string-seeded PRNG (FNV-1a hash + Mulberry32).
+ * Guarantees identical Daily Challenges and shared Challenge Link arenas across devices.
+ */
+export function createSeededRng(seedInput = '') {
+  const str = String(seedInput || 'primal-color');
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  let a = h || 0x9e3779b9;
+  return function rng() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function makeRandomSeedCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+export function getTodayDateKey(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getDailyChallengeConfig(dateKey = getTodayDateKey()) {
+  const rng = createSeededRng(`primal-daily-v3-${dateKey}`);
+  const [yy, mm, dd] = dateKey.split('-').map(Number);
+  const utcDay = Date.UTC(yy || 2026, (mm || 1) - 1, dd || 1);
+  const epoch = Date.UTC(2026, 11, 1); // Dec 1, 2026
+  const dayNumber = Math.max(1, Math.floor((utcDay - epoch) / 86400000) + 1);
+  const weekday = new Date(utcDay).getUTCDay(); // 0=Sun, 6=Sat
+
+  // 2 days a week are 1v1 Duel challenges, 5 days are 3-Way FFA
+  const mode = weekday === 2 || weekday === 5 ? '1v1' : '3way';
+  const difficulty = weekday === 0 || weekday === 6 ? 'hard' : 'normal';
+
+  // Mix handcrafted arenas + fresh procedural Random Arenas
+  const pool = [...MAPS.map((m) => m.id), 'random', 'random'];
+  const mapId = pool[Math.floor(rng() * pool.length)];
+  const seed = `D${dateKey.replace(/-/g, '')}`;
+  const labelMap = mapId === 'random' ? 'Daily Procedural Arena' : getMapById(mapId).name;
+
+  return {
+    dateKey,
+    dayNumber,
+    mode,
+    difficulty,
+    mapId,
+    seed,
+    title: `Daily #${dayNumber}`,
+    mapLabel: labelMap,
+  };
+}
 
 /**
  * Builds a capsule obstacle from (ax, ay) to (bx, by) with radius `radius`
@@ -260,6 +328,275 @@ export const MAPS = [
 
 export function getMapById(mapId) {
   return MAPS.find((m) => m.id === mapId) || MAPS[0];
+}
+
+/**
+ * Adapts any canonical 1600x960 arena for '1v1' Duel mode with 100% mirror
+ * symmetry (Slot 0 at left-center, Slot 1 at right-center, former corner rival
+ * bases converted into symmetric neutral expansion Forges).
+ */
+export function adaptMapForMode(mapDef, mode = '3way') {
+  if (!mapDef || mode !== '1v1') {
+    return mapDef;
+  }
+
+  // Already a native 1v1 map (e.g. generated directly for 1v1)
+  const hasSlot2 = (mapDef.towers || []).some((t) => t.slot === 2);
+  if (!hasSlot2) {
+    return mapDef;
+  }
+
+  const towers = (mapDef.towers || []).map((t) => ({ ...t }));
+  let apexIdx = -1;
+  let bestApexDist = Infinity;
+  for (let i = 0; i < towers.length; i++) {
+    const t = towers[i];
+    if (t.x >= 1340 && Math.abs(t.y - 480) <= 60) {
+      const d = Math.hypot(t.x - 1415, t.y - 480);
+      if (d < bestApexDist) {
+        bestApexDist = d;
+        apexIdx = i;
+      }
+    }
+  }
+
+  // Convert both right-side corner rival starts (slots 1 & 2) into neutral Forges
+  for (let i = 0; i < towers.length; i++) {
+    if (towers[i].slot === 1 || towers[i].slot === 2) {
+      towers[i].slot = null;
+      towers[i].startTroops = 10;
+    }
+  }
+
+  if (apexIdx >= 0) {
+    towers[apexIdx].slot = 1;
+    towers[apexIdx].archetype = 'forge';
+    delete towers[apexIdx].startTroops;
+  } else {
+    // Citadel Crossfire has no apex tower — add symmetric rival base at right-center
+    towers.push({ x: 1415, y: 480, slot: 1, archetype: 'forge' });
+  }
+
+  return {
+    ...mapDef,
+    towers,
+  };
+}
+
+function pointToSegDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
+/**
+ * Generates a balanced, mirror-symmetric, NavGraph-verified dual-orientation
+ * procedural arena (1600×960) for either '3way' FFA or '1v1' Duel.
+ */
+export function generateRandomMap(seedStr = makeRandomSeedCode(), mode = '3way') {
+  const safeMode = mode === '1v1' ? '1v1' : '3way';
+  const safeSeed = String(seedStr || 'PRIMAL1');
+  const rng = createSeededRng(`map-${safeMode}-${safeSeed}`);
+
+  const towers = [];
+  if (safeMode === '1v1') {
+    towers.push({ x: 185, y: 480, slot: 0, archetype: 'forge' });
+    towers.push({ x: 1415, y: 480, slot: 1, archetype: 'forge' });
+  } else {
+    const rivalX = Math.round(1235 + rng() * 95);
+    const rivalYOff = Math.round(335 + rng() * 20); // 670-710 apart
+    towers.push({ x: 190, y: 480, slot: 0, archetype: 'forge' });
+    towers.push({ x: rivalX, y: 480 - rivalYOff, slot: 1, archetype: 'forge' });
+    towers.push({ x: rivalX, y: 480 + rivalYOff, slot: 2, archetype: 'forge' });
+  }
+
+  const minSep = 245;
+  const isClear = (x, y) => {
+    if (x < 175 || x > W - 175 || y < 125 || y > H - 125) return false;
+    for (let i = 0; i < towers.length; i++) {
+      if (Math.hypot(towers[i].x - x, towers[i].y - y) < minSep) return false;
+    }
+    return true;
+  };
+
+  const archPool = ['forge', 'prism', 'bastion'];
+  const pickArch = (prefer = null) => {
+    if (prefer && rng() < 0.55) return prefer;
+    const r = rng();
+    if (r < 0.42) return 'forge';
+    if (r < 0.74) return 'prism';
+    return 'bastion';
+  };
+  const troopsFor = (arch, isCenter = false) => {
+    if (arch === 'bastion') return isCenter ? 15 : 13;
+    if (arch === 'prism') return 10 + (rng() < 0.45 ? 1 : 0);
+    return isCenter ? 12 : 10;
+  };
+
+  // Optional central landmark (85% of maps)
+  if (rng() < 0.85) {
+    const cArch = pickArch('bastion');
+    towers.push({ x: 800, y: 480, slot: null, archetype: cArch, startTroops: troopsFor(cArch, true) });
+  }
+
+  // Optional far-apex anchor in 3-way (70% of maps)
+  if (safeMode === '3way' && rng() < 0.7 && isClear(1425, 480)) {
+    const aArch = pickArch('forge');
+    towers.push({ x: 1425, y: 480, slot: null, archetype: aArch, startTroops: troopsFor(aArch) });
+  }
+
+  // Add mirror-symmetric neutral pairs across horizontal midline y = 480
+  // For 1v1, ALSO mirror left-right around x = 800 for 100% four-way symmetry!
+  const targetPairs = safeMode === '1v1' ? 2 + Math.floor(rng() * 2) : 3 + Math.floor(rng() * 2);
+  let pairsAdded = 0;
+  for (let attempt = 0; attempt < 90 && pairsAdded < targetPairs; attempt++) {
+    const arch = pickArch();
+    const startTroops = troopsFor(arch);
+
+    if (safeMode === '1v1') {
+      const dx = Math.round(145 + rng() * 440);
+      const dy = Math.round(165 + rng() * 190);
+      const pts = [
+        { x: 800 - dx, y: 480 - dy },
+        { x: 800 - dx, y: 480 + dy },
+        { x: 800 + dx, y: 480 - dy },
+        { x: 800 + dx, y: 480 + dy },
+      ];
+      let ok = true;
+      for (let a = 0; a < pts.length && ok; a++) {
+        if (!isClear(pts[a].x, pts[a].y)) ok = false;
+        for (let b = a + 1; b < pts.length && ok; b++) {
+          if (Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y) < minSep) ok = false;
+        }
+      }
+      if (ok) {
+        for (const p of pts) {
+          towers.push({ x: p.x, y: p.y, slot: null, archetype: arch, startTroops });
+        }
+        pairsAdded++;
+      }
+    } else {
+      const x = Math.round(355 + rng() * 880);
+      const dy = Math.round(165 + rng() * 195);
+      const p1 = { x, y: 480 - dy };
+      const p2 = { x, y: 480 + dy };
+      if (dy * 2 >= minSep && isClear(p1.x, p1.y) && isClear(p2.x, p2.y)) {
+        towers.push({ x: p1.x, y: p1.y, slot: null, archetype: arch, startTroops });
+        towers.push({ x: p2.x, y: p2.y, slot: null, archetype: arch, startTroops });
+        pairsAdded++;
+      }
+    }
+  }
+
+  // Optionally add 1 symmetric midfield pair on centerline y = 480 for 1v1 if room
+  if (safeMode === '1v1' && towers.length <= 10) {
+    const midOff = Math.round(270 + rng() * 120);
+    if (isClear(800 - midOff, 480) && isClear(800 + midOff, 480)) {
+      const arch = pickArch('prism');
+      const st = troopsFor(arch);
+      towers.push({ x: 800 - midOff, y: 480, slot: null, archetype: arch, startTroops: st });
+      towers.push({ x: 800 + midOff, y: 480, slot: null, archetype: arch, startTroops: st });
+    }
+  }
+
+  // Optional 2-4 symmetric capsule barriers (verified >=110u from all towers & 100% navigable!)
+  let obstacles = [];
+  if (rng() < 0.68) {
+    const wantFour = rng() < 0.5;
+    const minWallClear = 112;
+    const candidates = [];
+
+    for (let attempt = 0; attempt < 36 && candidates.length < (wantFour ? 2 : 1); attempt++) {
+      const cx = Math.round(470 + rng() * (safeMode === '1v1' ? 240 : 620));
+      const cyOff = Math.round(135 + rng() * 195);
+      const halfLen = Math.round(42 + rng() * 24);
+      const ang = (rng() - 0.5) * Math.PI * 0.9;
+      const dx = Math.cos(ang) * halfLen;
+      const dy = Math.sin(ang) * halfLen;
+
+      const pair = [
+        makeCapsule(`rnd_a_${candidates.length}`, cx - dx, 480 - cyOff - dy, cx + dx, 480 - cyOff + dy, 15),
+        makeCapsule(`rnd_b_${candidates.length}`, cx - dx, 480 + cyOff + dy, cx + dx, 480 + cyOff - dy, 15),
+      ];
+      if (safeMode === '1v1' && Math.abs(cx - 800) > 130) {
+        const mx = 1600 - cx;
+        pair.push(
+          makeCapsule(`rnd_c_${candidates.length}`, mx + dx, 480 - cyOff - dy, mx - dx, 480 - cyOff + dy, 15),
+          makeCapsule(`rnd_d_${candidates.length}`, mx + dx, 480 + cyOff + dy, mx - dx, 480 + cyOff - dy, 15)
+        );
+      }
+
+      let valid = true;
+      for (const wall of pair) {
+        if (
+          wall.ax < 140 || wall.ax > W - 140 || wall.bx < 140 || wall.bx > W - 140 ||
+          wall.ay < 110 || wall.ay > H - 110 || wall.by < 110 || wall.by > H - 110
+        ) {
+          valid = false;
+          break;
+        }
+        for (const t of towers) {
+          if (pointToSegDist(t.x, t.y, wall.ax, wall.ay, wall.bx, wall.by) - wall.radius < minWallClear) {
+            valid = false;
+            break;
+          }
+        }
+        if (!valid) break;
+        for (const existing of obstacles) {
+          const dMid = Math.hypot(
+            (wall.ax + wall.bx - existing.ax - existing.bx) * 0.5,
+            (wall.ay + wall.by - existing.ay - existing.by) * 0.5
+          );
+          if (dMid < 140) {
+            valid = false;
+            break;
+          }
+        }
+        if (!valid) break;
+      }
+
+      if (valid) {
+        candidates.push(pair);
+        obstacles.push(...pair);
+        if (obstacles.length >= 4) break;
+      }
+    }
+
+    // Verify 100% NavGraph all-pairs reachability; drop obstacles if anything is ever sealed off
+    if (obstacles.length > 0) {
+      const towersWithIds = towers.map((t, idx) => ({ ...t, id: idx }));
+      const graph = buildNavGraph(obstacles, towersWithIds, W, H);
+      let unreachable = false;
+      for (let i = 0; i < towersWithIds.length && !unreachable; i++) {
+        for (let j = i + 1; j < towersWithIds.length; j++) {
+          const ni = graph.towerNodeById.get(i);
+          const nj = graph.towerNodeById.get(j);
+          if (!Number.isFinite(graph.dist[ni][nj])) {
+            unreachable = true;
+            break;
+          }
+        }
+      }
+      if (unreachable) {
+        obstacles = [];
+      }
+    }
+  }
+
+  return {
+    id: 'random',
+    name: `Random · ${safeSeed}`,
+    seed: safeSeed,
+    subtitle: `${towers.length} Towers · ${obstacles.length > 0 ? `${obstacles.length} Barriers` : 'Open Arena'}`,
+    difficultyTag: 'Seeded',
+    parTimeSec: 165,
+    arenaWidth: W,
+    arenaHeight: H,
+    towers,
+    obstacles,
+  };
 }
 
 /**
