@@ -11,6 +11,14 @@
       name="description"
       content="Fast-paced luminous abstract tower-capture strategy. Command Red, Yellow, and Blue armies across geometric arenas."
     />
+    <meta name="theme-color" content="#05070E" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Primal Color" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
     <link
       rel="icon"
       type="image/svg+xml"
@@ -249,10 +257,14 @@
             </svg>
           </div>
           <h1 id="game-title" class="game-title">PRIMAL COLOR</h1>
-          <div class="tri-accent-bar" aria-hidden="true">
-            <span class="tri-seg tri-red"></span>
-            <span class="tri-seg tri-yellow"></span>
-            <span class="tri-seg tri-blue"></span>
+          <div class="title-geo-accent" aria-hidden="true">
+            <svg viewBox="0 0 220 20" class="title-geo-svg">
+              <path d="M8 10 Q18 2 28 10 T48 10 T68 10" fill="none" stroke="#FF3347" stroke-width="3.6" stroke-linecap="round" />
+              <circle cx="80" cy="10" r="3" fill="#FFFFFF" opacity="0.85" />
+              <path d="M92 14 L101 5 L110 14 L119 5 L128 14" fill="none" stroke="#FFD91A" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+              <circle cx="140" cy="10" r="3" fill="#FFFFFF" opacity="0.85" />
+              <path d="M152 10 Q162 18 172 10 T192 10 T212 10" fill="none" stroke="#1A8CFF" stroke-width="3.6" stroke-linecap="round" />
+            </svg>
           </div>
         </div>
 
@@ -348,6 +360,24 @@
             </button>
 
             <div class="title-util-btns">
+              <button
+                id="btn-install-app"
+                class="icon-glass-btn icon-install-btn hidden"
+                type="button"
+                title="Install Primal Color App"
+                aria-label="Install App"
+              >
+                <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    d="M12 4v10m0 0l-4-4m4 4l4-4M5 17v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
               <button
                 id="btn-title-guide"
                 class="icon-glass-btn icon-guide-btn"
@@ -478,9 +508,9 @@
               </div>
             </div>
 
-            <!-- 2. Memphis Upgrades (Tier I -> II -> III) -->
+            <!-- 2. Tower Upgrades (Tier I -> II -> III) -->
             <div class="guide-section">
-              <div class="guide-sec-label">MEMPHIS UPGRADES · TAP GLOWING ▲ PILLS</div>
+              <div class="guide-sec-label">TOWER UPGRADES · TAP GLOWING ▲ PILLS</div>
               <div class="guide-cards-3">
                 <div class="v-card v-card-tier">
                   <svg class="v-card-svg" viewBox="0 0 72 72" aria-hidden="true">
@@ -619,7 +649,7 @@
           </div>
           <h2 id="tut-done-title" class="gameover-title">BOOTCAMP COMPLETE</h2>
           <p class="gameover-sub">
-            You've mastered Launch, Cancel, Chain-Attack, Memphis Upgrades &amp; Supply Lines.
+            You've mastered Launch, Cancel, Chain-Attack, Tower Upgrades &amp; Supply Lines.
           </p>
           <div class="modal-actions">
             <button id="btn-tut-play-classic" class="play-cta modal-primary" type="button">
@@ -685,6 +715,17 @@
               <button id="btn-settings-guide" class="toggle-pill" type="button">
                 FIELD GUIDE ?
               </button>
+            </div>
+
+            <div id="settings-install-row" class="setting-row hidden">
+              <span>Install App</span>
+              <button id="btn-settings-install" class="toggle-pill active" type="button">
+                INSTALL
+              </button>
+            </div>
+
+            <div id="ios-install-tip" class="ios-install-tip hidden">
+              Install on iPhone / iPad: tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.
             </div>
           </div>
 

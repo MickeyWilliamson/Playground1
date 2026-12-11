@@ -42,23 +42,24 @@ const ARCHETYPE_ROLE_FALLBACKS = {
   bastion: 'ARMOR · HIGH CAP',
 };
 
-// Deterministic ambient kinetic Memphis motifs distributed across extended widescreen space
+// Deterministic ambient kinetic geometric motifs distributed across extended widescreen space
 const MEMPHIS_MOTIFS = [
-  { type: 'tri', nx: 0.08, ny: 0.14, s: 18, rot: 0.3, speed: 0.16, depth: 0.35, color: 'red' },
-  { type: 'arc', nx: 0.88, ny: 0.12, s: 26, rot: -0.4, speed: -0.12, depth: 0.35, color: 'yellow' },
-  { type: 'ring', nx: 0.92, ny: 0.84, s: 19, rot: 0.1, speed: 0.18, depth: 0.65, color: 'blue' },
-  { type: 'cross', nx: 0.09, ny: 0.86, s: 15, rot: 0.5, speed: -0.14, depth: 0.65, color: 'yellow' },
-  { type: 'pill', nx: 0.24, ny: 0.09, s: 24, rot: -0.5, speed: 0.09, depth: 0.35, color: 'blue' },
-  { type: 'dots', nx: 0.74, ny: 0.91, s: 7, rot: 0.0, speed: 0.05, depth: 0.35, color: 'white' },
-  { type: 'tri', nx: 0.94, ny: 0.48, s: 16, rot: 1.1, speed: 0.2, depth: 0.7, color: 'orange' },
-  { type: 'ring', nx: 0.05, ny: 0.52, s: 16, rot: 0.0, speed: -0.15, depth: 0.7, color: 'green' },
-  { type: 'pill', nx: 0.18, ny: 0.72, s: 20, rot: 0.6, speed: -0.11, depth: 0.35, color: 'purple' },
-  { type: 'arc', nx: 0.82, ny: 0.68, s: 22, rot: 1.4, speed: 0.14, depth: 0.65, color: 'red' },
-  { type: 'cross', nx: 0.52, ny: 0.07, s: 13, rot: 0.25, speed: 0.13, depth: 0.35, color: 'white' },
-  { type: 'dots', nx: 0.48, ny: 0.93, s: 7, rot: 0.2, speed: -0.07, depth: 0.35, color: 'white' },
-  { type: 'tri', nx: 0.32, ny: 0.28, s: 12, rot: -0.7, speed: 0.15, depth: 0.35, color: 'purple' },
-  { type: 'ring', nx: 0.68, ny: 0.26, s: 13, rot: 0.0, speed: -0.1, depth: 0.35, color: 'orange' },
-  { type: 'pill', nx: 0.64, ny: 0.76, s: 18, rot: -0.35, speed: 0.12, depth: 0.35, color: 'green' },
+  { type: 'squiggle', nx: 0.065, ny: 0.14, s: 28, rot: -0.22, speed: 0.06, depth: 0.55, color: 'orange', accent: 'white' },
+  { type: 'zigzag', nx: 0.915, ny: 0.13, s: 26, rot: 0.18, speed: -0.07, depth: 0.55, color: 'yellow', accent: 'red' },
+  { type: 'arch', nx: 0.935, ny: 0.82, s: 24, rot: 0.45, speed: 0.09, depth: 0.65, color: 'blue', accent: 'white' },
+  { type: 'offsetTri', nx: 0.075, ny: 0.84, s: 22, rot: -0.35, speed: -0.1, depth: 0.65, color: 'red', accent: 'yellow' },
+  { type: 'checker', nx: 0.23, ny: 0.08, s: 26, rot: -0.18, speed: 0.05, depth: 0.4, color: 'white', accent: 'blue' },
+  { type: 'dotCluster', nx: 0.76, ny: 0.91, s: 10, rot: 0.15, speed: -0.04, depth: 0.45, color: 'yellow', accent: 'white' },
+  { type: 'stripedPill', nx: 0.945, ny: 0.47, s: 28, rot: 1.05, speed: 0.07, depth: 0.7, color: 'green', accent: 'white' },
+  { type: 'squiggle', nx: 0.048, ny: 0.50, s: 25, rot: 1.35, speed: -0.08, depth: 0.7, color: 'purple', accent: 'white' },
+  { type: 'zigzag', nx: 0.17, ny: 0.70, s: 22, rot: 0.42, speed: -0.06, depth: 0.35, color: 'green', accent: 'yellow' },
+  { type: 'offsetTri', nx: 0.84, ny: 0.66, s: 20, rot: 0.9, speed: 0.08, depth: 0.45, color: 'red', accent: 'orange' },
+  { type: 'dotCluster', nx: 0.50, ny: 0.06, s: 9, rot: 0.0, speed: 0.04, depth: 0.35, color: 'white', accent: 'red' },
+  { type: 'checker', nx: 0.48, ny: 0.94, s: 24, rot: 0.08, speed: -0.04, depth: 0.35, color: 'white', accent: 'yellow' },
+  { type: 'arch', nx: 0.30, ny: 0.25, s: 17, rot: -0.7, speed: 0.08, depth: 0.3, color: 'purple', accent: 'white' },
+  { type: 'confettiRing', nx: 0.70, ny: 0.24, s: 17, rot: 0.3, speed: -0.09, depth: 0.35, color: 'orange', accent: 'blue' },
+  { type: 'stripedPill', nx: 0.65, ny: 0.77, s: 21, rot: -0.35, speed: 0.07, depth: 0.3, color: 'blue', accent: 'white' },
+  { type: 'confettiRing', nx: 0.22, ny: 0.44, s: 15, rot: -0.4, speed: 0.1, depth: 0.3, color: 'yellow', accent: 'red' },
 ];
 
 function getRamp(key) {
@@ -391,69 +392,167 @@ export class CanvasRenderer {
   }
 
   /* =========================================================================
-     LAYER 1 — PARALLAX KINETIC MEMPHIS ACCENTS
+     LAYER 1 — PARALLAX KINETIC GEOMETRIC GRAPHIC ACCENTS
      ========================================================================= */
   _drawLayer1MemphisParallax(ctx) {
     const w = this.width;
     const h = this.height;
-    const scaleFactor = Math.max(0.68, Math.min(1.15, Math.min(w, h) / 760));
+    const scaleFactor = Math.max(0.72, Math.min(1.18, Math.min(w, h) / 740));
 
     ctx.save();
     for (let i = 0; i < MEMPHIS_MOTIFS.length; i++) {
       const m = MEMPHIS_MOTIFS[i];
       const px =
         m.nx * w +
-        Math.sin(this.time * 0.25 + i * 1.7) * 9 -
+        Math.sin(this.time * 0.25 + i * 1.7) * 10 -
         this.smoothCursorX * 16 * m.depth;
       const py =
         m.ny * h +
-        Math.cos(this.time * 0.22 + i * 1.3) * 8 -
+        Math.cos(this.time * 0.22 + i * 1.3) * 9 -
         this.smoothCursorY * 14 * m.depth;
       const s = m.s * scaleFactor;
       const ramp = getRamp(m.color);
+      const accentRamp = getRamp(m.accent || 'white');
 
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(m.rot + this.time * m.speed);
-      ctx.globalAlpha = m.depth > 0.5 ? 0.12 : 0.075;
+      const baseAlpha = m.depth >= 0.55 ? 0.25 : m.depth >= 0.4 ? 0.19 : 0.13;
+      ctx.globalAlpha = baseAlpha;
       ctx.strokeStyle = ramp.core;
       ctx.fillStyle = ramp.core;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3 * scaleFactor;
       ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
-      if (m.type === 'tri') {
+      if (m.type === 'squiggle') {
+        // Bold wavy sinusoidal ribbon with crisp offset accent echo
+        const traceWave = (ox, oy) => {
+          ctx.beginPath();
+          ctx.moveTo(-s * 1.15 + ox, oy);
+          ctx.quadraticCurveTo(-s * 0.82 + ox, -s * 0.48 + oy, -s * 0.46 + ox, oy);
+          ctx.quadraticCurveTo(-s * 0.1 + ox, s * 0.48 + oy, s * 0.26 + ox, oy);
+          ctx.quadraticCurveTo(s * 0.62 + ox, -s * 0.48 + oy, s * 0.98 + ox, oy);
+          ctx.stroke();
+        };
+        ctx.strokeStyle = accentRamp.core;
+        ctx.globalAlpha = baseAlpha * 0.45;
+        traceWave(3.5, 4);
+        ctx.strokeStyle = ramp.core;
+        ctx.globalAlpha = baseAlpha;
+        traceWave(0, 0);
+      } else if (m.type === 'zigzag') {
+        // Sharp 80s lightning zigzag with offset graphic echo
+        const traceZig = (ox, oy) => {
+          ctx.beginPath();
+          ctx.moveTo(-s * 1.05 + ox, s * 0.22 + oy);
+          ctx.lineTo(-s * 0.62 + ox, -s * 0.28 + oy);
+          ctx.lineTo(-s * 0.2 + ox, s * 0.22 + oy);
+          ctx.lineTo(s * 0.22 + ox, -s * 0.28 + oy);
+          ctx.lineTo(s * 0.64 + ox, s * 0.22 + oy);
+          ctx.lineTo(s * 1.06 + ox, -s * 0.28 + oy);
+          ctx.stroke();
+        };
+        ctx.strokeStyle = accentRamp.core;
+        ctx.globalAlpha = baseAlpha * 0.48;
+        traceZig(3, 4);
+        ctx.strokeStyle = ramp.core;
+        ctx.globalAlpha = baseAlpha;
+        traceZig(0, 0);
+      } else if (m.type === 'arch') {
+        // Playful half-circle graphic arch + offset outline echo
+        ctx.fillStyle = ramp.core;
+        ctx.globalAlpha = baseAlpha * 0.45;
         ctx.beginPath();
-        ctx.moveTo(0, -s);
-        ctx.lineTo(s * 0.9, s * 0.78);
-        ctx.lineTo(-s * 0.9, s * 0.78);
+        ctx.arc(0, s * 0.2, s * 0.85, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.globalAlpha = baseAlpha;
+        ctx.strokeStyle = accentRamp.core;
+        ctx.lineWidth = 2.6 * scaleFactor;
+        ctx.beginPath();
+        ctx.arc(4, s * 0.2 + 4, s * 0.85, Math.PI, 0);
         ctx.closePath();
         ctx.stroke();
-      } else if (m.type === 'ring') {
-        ctx.beginPath();
-        ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2);
-        ctx.stroke();
-      } else if (m.type === 'arc') {
-        ctx.beginPath();
-        ctx.arc(0, 0, s, 0, Math.PI * 0.65);
-        ctx.stroke();
-      } else if (m.type === 'cross') {
-        ctx.beginPath();
-        ctx.moveTo(-s * 0.7, 0);
-        ctx.lineTo(s * 0.7, 0);
-        ctx.moveTo(0, -s * 0.7);
-        ctx.lineTo(0, s * 0.7);
-        ctx.stroke();
-      } else if (m.type === 'pill') {
-        ctx.beginPath();
-        ctx.moveTo(-s, 0);
-        ctx.lineTo(s, 0);
-        ctx.stroke();
-      } else if (m.type === 'dots') {
-        for (let d = -1; d <= 1; d++) {
+      } else if (m.type === 'offsetTri') {
+        // Solid triangle paired with playful offset hollow triangle
+        const traceTri = (ox, oy) => {
           ctx.beginPath();
-          ctx.arc(d * 14 * scaleFactor, 0, 2.5, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.moveTo(ox, -s * 0.92 + oy);
+          ctx.lineTo(s * 0.85 + ox, s * 0.72 + oy);
+          ctx.lineTo(-s * 0.85 + ox, s * 0.72 + oy);
+          ctx.closePath();
+        };
+        ctx.fillStyle = ramp.core;
+        ctx.globalAlpha = baseAlpha * 0.42;
+        traceTri(0, 0);
+        ctx.fill();
+
+        ctx.strokeStyle = accentRamp.core;
+        ctx.globalAlpha = baseAlpha;
+        ctx.lineWidth = 2.4 * scaleFactor;
+        traceTri(5, 5);
+        ctx.stroke();
+      } else if (m.type === 'checker') {
+        // Crisp 2x5 geometric checkerboard graphic strip
+        const cell = s * 0.34;
+        const startX = -cell * 2.5;
+        const startY = -cell;
+        for (let r = 0; r < 2; r++) {
+          for (let c = 0; c < 5; c++) {
+            ctx.fillStyle = (r + c) % 2 === 0 ? ramp.core : accentRamp.core;
+            ctx.globalAlpha = (r + c) % 2 === 0 ? baseAlpha * 0.95 : baseAlpha * 0.45;
+            ctx.fillRect(startX + c * cell, startY + r * cell, cell - 1, cell - 1);
+          }
         }
+      } else if (m.type === 'stripedPill') {
+        // Graphic rounded pill bar with bold diagonal black-and-white stripes
+        const pw = s * 1.85;
+        const ph = s * 0.62;
+        ctx.beginPath();
+        ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, ph * 0.5);
+        ctx.save();
+        ctx.clip();
+        ctx.fillStyle = ramp.core;
+        ctx.globalAlpha = baseAlpha * 0.35;
+        ctx.fillRect(-pw * 0.5, -ph * 0.5, pw, ph);
+        ctx.strokeStyle = accentRamp.core;
+        ctx.globalAlpha = baseAlpha * 0.95;
+        ctx.lineWidth = 2.4 * scaleFactor;
+        for (let sx = -pw; sx < pw; sx += 9 * scaleFactor) {
+          ctx.beginPath();
+          ctx.moveTo(sx, -ph);
+          ctx.lineTo(sx + ph, ph);
+          ctx.stroke();
+        }
+        ctx.restore();
+        ctx.strokeStyle = ramp.core;
+        ctx.globalAlpha = baseAlpha;
+        ctx.lineWidth = 2.2 * scaleFactor;
+        ctx.stroke();
+      } else if (m.type === 'dotCluster') {
+        // Playful 2x3 polka-dot graphic cluster
+        const gap = s * 1.45;
+        for (let r = 0; r < 2; r++) {
+          for (let c = -1; c <= 1; c++) {
+            ctx.fillStyle = (r + c) % 2 === 0 ? ramp.core : accentRamp.core;
+            ctx.beginPath();
+            ctx.arc(c * gap + (r ? gap * 0.35 : 0), (r - 0.5) * gap, 3.2 * scaleFactor, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (m.type === 'confettiRing') {
+        // Half ring + offset solid dot
+        ctx.strokeStyle = ramp.core;
+        ctx.lineWidth = 3.2 * scaleFactor;
+        ctx.beginPath();
+        ctx.arc(0, 0, s * 0.82, -0.3, Math.PI * 1.15);
+        ctx.stroke();
+        ctx.fillStyle = accentRamp.core;
+        ctx.beginPath();
+        ctx.arc(s * 0.48, -s * 0.45, 4 * scaleFactor, 0, Math.PI * 2);
+        ctx.fill();
       }
       ctx.restore();
     }
@@ -635,10 +734,12 @@ export class CanvasRenderer {
   }
 
   /* =========================================================================
-     LAYER 3 — SCULPTED MONOLITH OBSTACLES
+     LAYER 3 — BOLD GRAPHIC GEOMETRIC OBSTACLES
      ========================================================================= */
   _drawLayer3Obstacles(ctx, obstacles) {
     if (!obstacles || obstacles.length === 0) return;
+
+    const accentPalette = ['#FF3347', '#FFD91A', '#1A8CFF'];
 
     for (let i = 0; i < obstacles.length; i++) {
       const obs = obstacles[i];
@@ -650,6 +751,7 @@ export class CanvasRenderer {
       const my = (obs.ay + obs.by) * 0.5;
       const r = obs.radius;
       const half = len * 0.5;
+      const capAccent = accentPalette[i % accentPalette.length];
 
       ctx.save();
       ctx.translate(mx, my);
@@ -662,45 +764,53 @@ export class CanvasRenderer {
         ctx.closePath();
       };
 
-      // Soft depth drop shadow
-      traceCapsule(5, 8, r + 2);
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+      // Hard-edge graphic offset shadow (playful print feel)
+      traceCapsule(6, 7, r);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
       ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.stroke();
 
-      // Main beveled slate body
+      // Deep ink body
       traceCapsule(0, 0, r);
-      const grad = ctx.createLinearGradient(0, -r, 0, r);
-      grad.addColorStop(0, '#283047');
-      grad.addColorStop(0.5, '#171C2C');
-      grad.addColorStop(1, '#0F1320');
-      ctx.fillStyle = grad;
+      ctx.fillStyle = '#141928';
       ctx.fill();
 
-      // Etched diagonal Bauhaus sheen stripes inside capsule
+      // Bold high-contrast diagonal graphic stripes inside capsule
       ctx.save();
       ctx.clip();
-      ctx.strokeStyle = 'rgba(180, 202, 245, 0.08)';
-      ctx.lineWidth = 3;
-      for (let sx = -half - r - 18; sx < half + r + 18; sx += 16) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      ctx.lineWidth = 4.5;
+      for (let sx = -half - r - 24; sx < half + r + 24; sx += 15) {
         ctx.beginPath();
-        ctx.moveTo(sx, -r - 4);
-        ctx.lineTo(sx + 14, r + 4);
+        ctx.moveTo(sx, -r - 6);
+        ctx.lineTo(sx + 16, r + 6);
         ctx.stroke();
       }
       ctx.restore();
 
-      // Chamfered luminous rim
+      // Crisp bright white graphic outline
       traceCapsule(0, 0, r);
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = 'rgba(175, 198, 240, 0.38)';
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = 'rgba(235, 242, 255, 0.78)';
       ctx.stroke();
 
-      // Inner crisp dark groove & endcap anchor studs
-      ctx.fillStyle = 'rgba(200, 220, 255, 0.28)';
-      ctx.beginPath();
-      ctx.arc(-half, 0, Math.max(3, r * 0.28), 0, Math.PI * 2);
-      ctx.arc(half, 0, Math.max(3, r * 0.28), 0, Math.PI * 2);
-      ctx.fill();
+      // Contrasting geometric bullseye endcap studs
+      for (const ex of [-half, half]) {
+        ctx.fillStyle = '#070912';
+        ctx.beginPath();
+        ctx.arc(ex, 0, Math.max(4.5, r * 0.42), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        ctx.fillStyle = capAccent;
+        ctx.beginPath();
+        ctx.arc(ex, 0, Math.max(2.2, r * 0.19), 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.restore();
     }
