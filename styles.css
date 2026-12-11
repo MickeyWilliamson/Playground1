@@ -2029,3 +2029,123 @@ body {
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+/* ============================================================================
+   PLAYFUL GEOMETRIC GRAPHIC ACCENTS & PWA INSTALL CONTROLS
+   ============================================================================ */
+
+.title-geo-accent {
+  width: min(220px, 64vw);
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7));
+}
+
+.title-geo-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Subtle 80s graphic print polish on floating cards & modals without losing sleekness */
+.glass-modal {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow:
+    6px 6px 0 rgba(0, 0, 0, 0.62),
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(255, 255, 255, 0.06) inset;
+}
+
+.glass-modal::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: repeating-linear-gradient(
+    -55deg,
+    var(--c-red) 0 10px,
+    #070912 10px 14px,
+    var(--c-yellow) 14px 24px,
+    #070912 24px 28px,
+    var(--c-blue) 28px 38px,
+    #070912 38px 42px
+  );
+  opacity: 0.92;
+  pointer-events: none;
+}
+
+.glass-modal::after {
+  content: '';
+  position: absolute;
+  bottom: 10px;
+  right: 12px;
+  width: 44px;
+  height: 22px;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.22) 1.5px, transparent 1.6px);
+  background-size: 9px 9px;
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.arena-card.active {
+  box-shadow:
+    4px 4px 0 var(--accent),
+    0 0 22px var(--accent-glow);
+}
+
+.play-cta {
+  box-shadow:
+    4px 4px 0 rgba(255, 255, 255, 0.92),
+    0 8px 26px var(--accent-glow);
+}
+
+.play-cta:hover {
+  box-shadow:
+    5px 5px 0 rgba(255, 255, 255, 0.96),
+    0 10px 30px var(--accent-glow);
+}
+
+.play-cta:active {
+  box-shadow:
+    2px 2px 0 rgba(255, 255, 255, 0.88),
+    0 4px 16px var(--accent-glow);
+}
+
+.tutorial-hud {
+  box-shadow:
+    4px 4px 0 rgba(255, 217, 26, 0.42),
+    0 12px 32px rgba(0, 0, 0, 0.56);
+}
+
+.icon-install-btn {
+  border-color: rgba(255, 217, 26, 0.65);
+  color: #fff5a8;
+}
+
+.icon-install-btn:hover {
+  border-color: #ffd91a;
+  background: rgba(255, 217, 26, 0.16);
+}
+
+.ios-install-tip {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--c-text-dim);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  border-radius: 10px;
+  padding: 9px 12px;
+  text-align: center;
+}
+
+.ios-install-tip strong {
+  color: var(--c-white);
+}
+

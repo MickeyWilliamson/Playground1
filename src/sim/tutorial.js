@@ -530,10 +530,10 @@ export class TutorialDirector {
         completed: false,
         stepIndex: 3,
         totalSteps: this.totalSteps,
-        title: 'Memphis Upgrades & Archetypes',
+        title: 'Tower Upgrades & Archetypes',
         instruction: isTouch
-          ? 'Tap the bouncing ▲ 14 pill (or double-tap your tower) to evolve to Tier II with bold Memphis shapes!'
-          : 'Click the bouncing ▲ 14 pill (or double-click your tower) to evolve to Tier II with bold Memphis shapes!',
+          ? 'Tap the bouncing ▲ 14 pill (or double-tap your tower) to evolve it to Tier II!'
+          : 'Click the bouncing ▲ 14 pill (or double-click your tower) to evolve it to Tier II!',
         subtip: 'Triangle Prisms fire lasers (+18% speed) and Square Bastions boast heavy armor & high cap.',
         checks: [{ label: 'Evolve a tower to Tier II', done: upgraded }],
         highlightTowerIds: highlightIds,

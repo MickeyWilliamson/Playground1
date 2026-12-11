@@ -113,7 +113,7 @@ export const MAPS = [
 
   {
     id: 'memphis_labyrinth',
-    name: 'Memphis Labyrinth',
+    name: 'Chromatic Maze',
     subtitle: '11 Towers · 4 Barriers',
     difficultyTag: 'Tactical',
     parTimeSec: 175,

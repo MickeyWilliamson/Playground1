@@ -1274,7 +1274,76 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+/**
+ * Progressive Web App installation & offline Service Worker registration.
+ */
+function initPwa() {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
+        // Ignore if served from an unsupported origin or restricted context
+      });
+    });
+  }
+
+  const btnInstallApp = document.getElementById('btn-install-app');
+  const settingsInstallRow = document.getElementById('settings-install-row');
+  const btnSettingsInstall = document.getElementById('btn-settings-install');
+  const iosInstallTip = document.getElementById('ios-install-tip');
+
+  const isStandalone =
+    (typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true;
+
+  if (isStandalone) return;
+
+  // Detect iOS Safari (does not fire beforeinstallprompt) to show clean Add-to-Home-Screen tip in Settings
+  const ua = navigator.userAgent || '';
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIos && iosInstallTip) {
+    iosInstallTip.classList.remove('hidden');
+  }
+
+  let deferredInstallPrompt = null;
+
+  const triggerInstall = async () => {
+    if (!deferredInstallPrompt) return;
+    audio.playUiClick();
+    deferredInstallPrompt.prompt();
+    try {
+      await deferredInstallPrompt.userChoice;
+    } catch {
+      // Ignore user dismissal
+    }
+    deferredInstallPrompt = null;
+    btnInstallApp?.classList.add('hidden');
+    settingsInstallRow?.classList.add('hidden');
+  };
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    btnInstallApp?.classList.remove('hidden');
+    settingsInstallRow?.classList.remove('hidden');
+  });
+
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    btnInstallApp?.classList.add('hidden');
+    settingsInstallRow?.classList.add('hidden');
+    iosInstallTip?.classList.add('hidden');
+    showToast('Primal Color Installed!', COLORS.green);
+  });
+
+  btnInstallApp?.addEventListener('click', triggerInstall);
+  btnSettingsInstall?.addEventListener('click', triggerInstall);
+}
+
 // Initialize
+initPwa();
 buildMapPicker();
 updateTutorialCtaUI();
 updateControlHintText();
