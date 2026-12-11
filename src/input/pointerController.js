@@ -61,6 +61,7 @@ export class PointerController {
     this.callbacks = callbacks;
 
     this.inputMode = detectInitialInputMode();
+    this.hapticsEnabled = true;
     this.sendFraction = SIM_CONFIG.sendFraction;
     this.rallyMode = false;
 
@@ -104,6 +105,63 @@ export class PointerController {
       window.addEventListener('pointerup', this._onPointerUp);
       window.addEventListener('pointercancel', this._onPointerCancel);
     }
+  }
+
+  setHapticsEnabled(enabled) {
+    this.hapticsEnabled = Boolean(enabled);
+  }
+
+  _vibrate(ms = 10) {
+    if (!this.hapticsEnabled || this.inputMode !== 'touch') return;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(ms);
+      }
+    } catch {
+      // Ignore unsupported environments
+    }
+  }
+
+  _getArenaScale() {
+    if (typeof this.callbacks.getArenaScale === 'function') {
+      const s = Number(this.callbacks.getArenaScale());
+      if (Number.isFinite(s) && s > 0.05) return s;
+    }
+    return 1;
+  }
+
+  _getGrabRadius(isTouch = this.inputMode === 'touch') {
+    const scale = this._getArenaScale();
+    const minPx = isTouch ? 48 : 34;
+    const cap = isTouch ? 124 : 90;
+    return Math.min(cap, Math.max(SIM_CONFIG.towerHitRadius, minPx / scale));
+  }
+
+  _getSnapRadius(isTouch = this.inputMode === 'touch') {
+    const scale = this._getArenaScale();
+    const minPx = isTouch ? 58 : 46;
+    const cap = isTouch ? 148 : 112;
+    return Math.min(cap, Math.max(SIM_CONFIG.dragSnapRadius, minPx / scale));
+  }
+
+  _getTapMaxDist(isTouch = this.inputMode === 'touch') {
+    const scale = this._getArenaScale();
+    const px = isTouch ? 18 : 12;
+    return Math.min(54, Math.max(TAP_MAX_DIST, px / scale));
+  }
+
+  _getUpgradePillExtents(isTouch = this.inputMode === 'touch') {
+    const scale = this._getArenaScale();
+    if (!isTouch) {
+      return {
+        halfW: Math.max(UPGRADE_PILL_HALF_W, 28 / scale),
+        halfH: Math.max(UPGRADE_PILL_HALF_H, 16 / scale),
+      };
+    }
+    return {
+      halfW: Math.min(92, Math.max(UPGRADE_PILL_HALF_W, 34 / scale)),
+      halfH: Math.min(56, Math.max(UPGRADE_PILL_HALF_H, 25 / scale)),
+    };
   }
 
   destroy() {
@@ -273,10 +331,11 @@ export class PointerController {
     };
   }
 
-  _isPointOnUpgradeButton(pt, sim) {
+  _isPointOnUpgradeButton(pt, sim, isTouch = this.inputMode === 'touch') {
     if (!sim || sim.status !== 'playing' || this.isDragging) return null;
     const up = this._getScreenUpVector();
     const right = { x: -up.y, y: up.x };
+    const { halfW, halfH } = this._getUpgradePillExtents(isTouch);
 
     let bestTower = null;
     let bestDistSq = Infinity;
@@ -289,7 +348,7 @@ export class PointerController {
       const dy = pt.y - pos.y;
       const alongRight = Math.abs(dx * right.x + dy * right.y);
       const alongUp = Math.abs(dx * up.x + dy * up.y);
-      if (alongRight <= UPGRADE_PILL_HALF_W && alongUp <= UPGRADE_PILL_HALF_H) {
+      if (alongRight <= halfW && alongUp <= halfH) {
         const dSq = dx * dx + dy * dy;
         if (dSq < bestDistSq) {
           bestDistSq = dSq;
@@ -312,6 +371,80 @@ export class PointerController {
       const dSq = dx * dx + dy * dy;
       if (dSq <= bestDistSq) {
         bestDistSq = dSq;
+        best = t;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Resolves drag target with strict safety hierarchy:
+   * 1) Returning inside origin tower's cancel zone ALWAYS returns origin (cancels unconditionally).
+   * 2) Direct magnetic snap inside screen-pixel snap radius locks nearest tower.
+   * 3) Directional swipe aim-assist (bounded forward ±20° cone after dragging >=48px CSS away)
+   *    locks onto the intended target tower ahead of a fast thumb swipe.
+   * 4) Otherwise returns null (open space = safe cancel!).
+   */
+  _resolveDragTarget(pt, sim, isTouch = this.inputMode === 'touch') {
+    if (!sim) return null;
+    const origin = sim.towersById.get(this.originTowerId);
+    const scale = this._getArenaScale();
+    const cancelRadius = Math.min(115, Math.max(SIM_CONFIG.towerHitRadius, (isTouch ? 48 : 38) / scale));
+
+    // 1. Unconditional origin cancel zone (highest priority!)
+    if (origin) {
+      const odx = pt.x - origin.x;
+      const ody = pt.y - origin.y;
+      if (odx * odx + ody * ody <= cancelRadius * cancelRadius) {
+        return origin;
+      }
+    }
+
+    // 2. Direct magnetic target snap (screen-pixel minimum radius)
+    const snapRadius = this._getSnapRadius(isTouch);
+    const snapped = this._findTowerAt(pt.x, pt.y, snapRadius);
+    if (snapped) {
+      return snapped;
+    }
+
+    // 3. Directional swipe aim-assist (bounded forward cone when clearly swiping away from origin)
+    if (!origin || !this._movedBeyondTap) return null;
+    const dx = pt.x - origin.x;
+    const dy = pt.y - origin.y;
+    const dragDist = Math.hypot(dx, dy);
+    const minSwipeDist = (isTouch ? 48 : 64) / scale;
+    if (dragDist < minSwipeDist) return null;
+
+    const dirX = dx / dragDist;
+    const dirY = dy / dragDist;
+    const maxConeCos = Math.cos((20 * Math.PI) / 180); // ±20 deg tight forward cone
+    const maxReach = Math.min(540, dragDist * 2.25 + 160);
+    const maxPerp = isTouch ? 105 : 80;
+
+    let best = null;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < sim.towers.length; i++) {
+      const t = sim.towers[i];
+      if (t.id === origin.id) continue;
+      const tx = t.x - origin.x;
+      const ty = t.y - origin.y;
+      const tDist = Math.hypot(tx, ty);
+      if (tDist < 20 || tDist > maxReach) continue;
+
+      const proj = tx * dirX + ty * dirY;
+      if (proj <= 0) continue;
+      const cosA = proj / tDist;
+      if (cosA < maxConeCos) continue;
+
+      const perp = Math.abs(tx * -dirY + ty * dirX);
+      if (perp > maxPerp) continue;
+
+      // Prefer tower closest to the swipe endpoint & swipe ray
+      const distToTip = Math.hypot(t.x - pt.x, t.y - pt.y);
+      const score = distToTip + perp * 1.4;
+      if (score < bestScore) {
+        bestScore = score;
         best = t;
       }
     }
@@ -354,6 +487,7 @@ export class PointerController {
       return;
     }
 
+    const isTouch = e.pointerType === 'touch' || this.inputMode === 'touch';
     const isMouse = e.pointerType === 'mouse';
     const isRight = isMouse && e.button === 2;
     const isPrimary = !isMouse || e.button === 0;
@@ -365,17 +499,19 @@ export class PointerController {
 
     // 1. Check floating canvas "▲ UPGRADE" pill on ANY upgrade-ready friendly tower first
     if (isPrimary) {
-      const upgradeTower = this._isPointOnUpgradeButton(pt, sim);
+      const upgradeTower = this._isPointOnUpgradeButton(pt, sim, isTouch);
       if (upgradeTower) {
         e.preventDefault();
         if (sim.upgradeTower(sim.playerFaction, upgradeTower.id)) {
+          this._vibrate(16);
           this.callbacks.onUpgrade?.(upgradeTower.id);
         }
         return;
       }
     }
 
-    const tower = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.towerHitRadius);
+    const grabRadius = this._getGrabRadius(isTouch);
+    const tower = this._findTowerAt(pt.x, pt.y, grabRadius);
 
     // 2. Right-click / Right-drag handling (desktop)
     if (isRight) {
@@ -410,7 +546,7 @@ export class PointerController {
 
     // 3. Left-click / Touch when tap-selected towers exist and user clicks non-friendly target or empty space
     if (this.tapSelectedIds.length > 0 && (!tower || tower.owner !== sim.playerFaction)) {
-      const tapTarget = tower || this._findTowerAt(pt.x, pt.y, SIM_CONFIG.towerHitRadius + 14);
+      const tapTarget = tower || this._findTowerAt(pt.x, pt.y, this._getSnapRadius(isTouch));
       if (tapTarget && tapTarget.owner !== sim.playerFaction) {
         e.preventDefault();
         const frac = e.shiftKey ? 1.0 : this.sendFraction;
@@ -419,10 +555,12 @@ export class PointerController {
           for (let i = 0; i < sources.length; i++) {
             sim.setRally(sim.playerFaction, sources[i], tapTarget.id);
           }
+          this._vibrate(16);
           this.callbacks.onRallySet?.(sources, tapTarget.id);
         } else {
           const sent = sim.dispatchWave(sim.playerFaction, sources, tapTarget.id, frac);
           if (sent > 0) {
+            this._vibrate(15);
             this.callbacks.onDispatch?.(sent, tapTarget.id);
             this.callbacks.onWaveDispatched?.({
               sourceIds: sources,
@@ -469,6 +607,7 @@ export class PointerController {
       this._holdTargetId = null;
       this._holdStartTime = null;
       this._setCursor('grabbing');
+      this._vibrate(10);
       this.callbacks.onSelectAdd?.(1, tower);
     }
   }
@@ -476,6 +615,7 @@ export class PointerController {
   _onPointerMove(e) {
     const pt = this.screenToArena(e.clientX, e.clientY);
     const sim = this.getSim();
+    const isTouch = e.pointerType === 'touch' || this.inputMode === 'touch';
 
     if (!this.isDragging) {
       if (!sim || sim.status !== 'playing') {
@@ -487,7 +627,7 @@ export class PointerController {
       this.cursor = pt;
       this.tapSelectedIds = this._pruneOwnedIds(this.tapSelectedIds, sim);
 
-      const pillTower = this._isPointOnUpgradeButton(pt, sim);
+      const pillTower = this._isPointOnUpgradeButton(pt, sim, isTouch);
       this.hoverUpgradeTowerId = pillTower ? pillTower.id : null;
       if (pillTower) {
         this.hoverTowerId = pillTower.id;
@@ -495,7 +635,7 @@ export class PointerController {
         return;
       }
 
-      const hovered = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.towerHitRadius);
+      const hovered = this._findTowerAt(pt.x, pt.y, this._getGrabRadius(isTouch));
       this.hoverTowerId = hovered ? hovered.id : null;
 
       if (hovered && hovered.owner === sim.playerFaction) {
@@ -525,21 +665,27 @@ export class PointerController {
     }
 
     const moveDist = Math.hypot(pt.x - this._pointerDownPos.x, pt.y - this._pointerDownPos.y);
-    if (moveDist >= TAP_MAX_DIST) {
+    if (moveDist >= this._getTapMaxDist(isTouch)) {
       this._movedBeyondTap = true;
     }
 
-    // Strict hover radius for chain-drag adding/popping; wide magnetic radius for target snap
-    const directHover = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.towerHitRadius);
-    const snapped = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.dragSnapRadius);
-    this.hoverTowerId = directHover ? directHover.id : snapped ? snapped.id : null;
-    this.snappedTargetId = snapped ? snapped.id : null;
+    const prevSnapped = this.snappedTargetId;
+    const directHover = this._findTowerAt(pt.x, pt.y, this._getGrabRadius(isTouch) * 0.85);
+    const resolved = this._resolveDragTarget(pt, sim, isTouch);
+    this.hoverTowerId = directHover ? directHover.id : resolved ? resolved.id : null;
+    this.snappedTargetId = resolved ? resolved.id : null;
+
+    // Gentle haptic tick when magnetically locking onto a new valid target
+    if (resolved && resolved.id !== prevSnapped && resolved.id !== this.originTowerId) {
+      this._vibrate(8);
+    }
 
     if (this._movedBeyondTap && !this.isRightDrag && !this.rallyMode && directHover) {
       const len = this.selectedTowerIds.length;
       if (len >= 2 && directHover.id === this.selectedTowerIds[len - 2]) {
         // Backtracking onto the previous tower in the chain pops the last tower cleanly
         this.selectedTowerIds.pop();
+        this._vibrate(8);
         this.callbacks.onSelectAdd?.(this.selectedTowerIds.length, directHover);
       } else if (
         directHover.owner === sim.playerFaction &&
@@ -549,6 +695,7 @@ export class PointerController {
         if (this.selectedTowerIds.length > 1) {
           this._hadChainInDrag = true;
         }
+        this._vibrate(10);
         this.callbacks.onSelectAdd?.(this.selectedTowerIds.length, directHover);
       }
     }
@@ -558,9 +705,9 @@ export class PointerController {
       this._movedBeyondTap &&
       !this.isRightDrag &&
       !this.rallyMode &&
-      snapped &&
-      snapped.id !== this.originTowerId
-        ? snapped.id
+      resolved &&
+      resolved.id !== this.originTowerId
+        ? resolved.id
         : null;
 
     if (validHoldTarget !== this._holdTargetId) {
@@ -574,12 +721,13 @@ export class PointerController {
     e.preventDefault();
 
     const sim = this.getSim();
+    const isTouch = e.pointerType === 'touch' || this.inputMode === 'touch';
     const pt = this.screenToArena(e.clientX, e.clientY);
     this.cursor = pt;
 
     const now = performance.now();
     const elapsedMs = now - this._pointerDownTime;
-    const isQuickTap = !this._movedBeyondTap && elapsedMs < TAP_MAX_MS;
+    const isQuickTap = !this._movedBeyondTap && elapsedMs < (isTouch ? 320 : TAP_MAX_MS);
 
     if (sim && sim.status === 'playing') {
       if (this.isRightDrag) {
@@ -597,7 +745,7 @@ export class PointerController {
             }
           }
         } else {
-          const target = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.dragSnapRadius);
+          const target = this._resolveDragTarget(pt, sim, false);
           if (target && target.id !== this.originTowerId) {
             sim.setRally(sim.playerFaction, this.originTowerId, target.id);
             this.callbacks.onRallySet?.([this.originTowerId], target.id);
@@ -625,10 +773,12 @@ export class PointerController {
           this._lastTapTime = 0;
           if (sim.canUpgradeTower(sim.playerFaction, tappedId)) {
             if (sim.upgradeTower(sim.playerFaction, tappedId)) {
+              this._vibrate(16);
               this.callbacks.onUpgrade?.(tappedId);
             }
             this.tapSelectedIds = [tappedId];
           } else {
+            this._vibrate(12);
             this.selectAllFriendly();
           }
         } else if (
@@ -643,10 +793,12 @@ export class PointerController {
               for (let i = 0; i < sources.length; i++) {
                 sim.setRally(sim.playerFaction, sources[i], tappedId);
               }
+              this._vibrate(16);
               this.callbacks.onRallySet?.(sources, tappedId);
             } else {
               const sent = sim.dispatchWave(sim.playerFaction, sources, tappedId, frac);
               if (sent > 0) {
+                this._vibrate(15);
                 this.callbacks.onDispatch?.(sent, tappedId);
                 this.callbacks.onWaveDispatched?.({
                   sourceIds: [...sources],
@@ -667,10 +819,10 @@ export class PointerController {
         }
       } else {
         // Completed drag (left-drag or touch-drag)
-        const target = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.dragSnapRadius);
+        const target = this._resolveDragTarget(pt, sim, isTouch);
         const holdProgress = this._getRallyHoldProgress();
 
-        // P1 Fix: Dragging back to originTowerId ALWAYS cancels the entire drag cleanly
+        // Unconditional cancel if returning to origin OR releasing in open space (no locked target)
         const isCancel = !target || target.id === this.originTowerId;
         if (!isCancel) {
           const sources = this.selectedTowerIds.filter((id) => {
@@ -684,11 +836,13 @@ export class PointerController {
               for (let i = 0; i < sources.length; i++) {
                 sim.setRally(sim.playerFaction, sources[i], target.id);
               }
+              this._vibrate(16);
               this.callbacks.onRallySet?.(sources, target.id);
             } else {
               const frac = e.shiftKey ? 1.0 : this.sendFraction;
               const sent = sim.dispatchWave(sim.playerFaction, sources, target.id, frac);
               if (sent > 0) {
+                this._vibrate(15);
                 this.callbacks.onDispatch?.(sent, target.id);
                 this.callbacks.onWaveDispatched?.({
                   sourceIds: [...sources],
@@ -721,13 +875,13 @@ export class PointerController {
 
     // Restore clean hover cursor immediately after pointerup
     if (sim && sim.status === 'playing') {
-      const pillTower = this._isPointOnUpgradeButton(pt, sim);
+      const pillTower = this._isPointOnUpgradeButton(pt, sim, isTouch);
       this.hoverUpgradeTowerId = pillTower ? pillTower.id : null;
       if (pillTower) {
         this.hoverTowerId = pillTower.id;
         this._setCursor('pointer');
       } else {
-        const hovered = this._findTowerAt(pt.x, pt.y, SIM_CONFIG.towerHitRadius);
+        const hovered = this._findTowerAt(pt.x, pt.y, this._getGrabRadius(isTouch));
         this.hoverTowerId = hovered ? hovered.id : null;
         this._setCursor(hovered && hovered.owner === sim.playerFaction ? 'grab' : 'default');
       }

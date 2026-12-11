@@ -14,8 +14,10 @@ import { GameSim } from './sim/gameSim.js';
 import {
   hasCompletedTutorial,
   loadProgress,
+  loadSettings,
   markTutorialCompleted,
   recordMatchResult,
+  saveSettings,
 } from './sim/progress.js';
 import { TUTORIAL_MAP, TutorialDirector } from './sim/tutorial.js';
 import { PointerController } from './input/pointerController.js';
@@ -118,7 +120,7 @@ const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
 const btnRally = document.getElementById('btn-rally');
 const btnSelectAll = document.getElementById('btn-select-all');
-const btnMusicToggle = document.getElementById('btn-music-toggle');
+const btnHapticsToggle = document.getElementById('btn-haptics-toggle');
 
 const btnCloseSettings = document.getElementById('btn-close-settings');
 const btnResume = document.getElementById('btn-resume');
@@ -130,6 +132,8 @@ const btnGameoverSetup = document.getElementById('btn-gameover-setup');
 
 const sliderVolume = document.getElementById('slider-volume');
 const labelVolume = document.getElementById('label-volume');
+const sliderAmbient = document.getElementById('slider-ambient');
+const labelAmbient = document.getElementById('label-ambient');
 
 const gameoverBadgeEl = document.getElementById('gameover-badge');
 const gameoverNewbestEl = document.getElementById('gameover-newbest');
@@ -205,6 +209,7 @@ const pointer = new PointerController(
       }
     },
     getScreenUpVector: () => renderer.getScreenUpVector(),
+    getArenaScale: () => renderer.getArenaScale(),
   }
 );
 
@@ -214,6 +219,15 @@ function setAccentColor(faction) {
   const root = document.documentElement.style;
   const ramp = FACTION_COLORS?.[faction];
   root.setProperty('--accent', COLORS[faction] || COLORS.red);
+  root.setProperty(
+    '--accent-hi',
+    ramp?.hi ||
+      (faction === 'yellow'
+        ? '#FFF5A8'
+        : faction === 'blue'
+          ? '#8FD1FF'
+          : '#FF8A95')
+  );
   root.setProperty(
     '--accent-glow',
     ramp?.glow ||
@@ -406,6 +420,7 @@ function updateMuteUI() {
 function createAttractSim() {
   particles.clear();
   renderer.clearTransientVisuals();
+  renderer.randomizeBackdrop();
   renderer.setMode('start');
   state.attractResetTimer = 0;
 
@@ -419,6 +434,7 @@ function createAttractSim() {
     mapId: state.mapId,
     difficulty: 'hard',
     aiControlsPlayer: true,
+    layout: renderer.getDesiredLayout(),
   });
 
   for (let t = 0; t < maxWarmup; t++) {
@@ -598,6 +614,7 @@ function startTutorial() {
   audio.playUiClick();
   particles.clear();
   renderer.clearTransientVisuals();
+  renderer.randomizeBackdrop();
   pointer.reset();
   state.rallyMode = false;
   pointer.setRallyMode(false);
@@ -613,6 +630,7 @@ function startTutorial() {
     disableAi: true,
     playerFaction: state.playerFaction,
     difficulty: 'normal',
+    layout: renderer.getDesiredLayout(),
   });
   const mode =
     typeof pointer.getInputMode === 'function' ? pointer.getInputMode() : state.inputMode;
@@ -650,6 +668,7 @@ function startMatch() {
   audio.playUiClick();
   particles.clear();
   renderer.clearTransientVisuals();
+  renderer.randomizeBackdrop();
   pointer.reset();
   state.rallyMode = false;
   state.isTutorial = false;
@@ -665,6 +684,7 @@ function startMatch() {
     playerFaction: state.playerFaction,
     mapId: state.mapId,
     difficulty: state.difficulty,
+    layout: renderer.getDesiredLayout(),
   });
   state.accumulator = 0;
   state.combatHeat = 0;
@@ -1059,36 +1079,80 @@ btnSpeed.addEventListener('click', () => {
   updateSpeedUI();
 });
 
+function updateHapticsUI(enabled) {
+  if (!btnHapticsToggle) return;
+  btnHapticsToggle.classList.toggle('active', Boolean(enabled));
+  btnHapticsToggle.setAttribute('aria-pressed', String(Boolean(enabled)));
+  btnHapticsToggle.textContent = enabled ? 'ON' : 'OFF';
+}
+
+function applySavedSettings() {
+  const saved = loadSettings();
+  audio.setSfxVolume(saved.sfxVolume);
+  audio.setAmbientVolume(saved.ambientVolume);
+  audio.setMuted(saved.muted);
+  pointer.setHapticsEnabled(saved.hapticsEnabled);
+
+  const sfxPct = Math.round(saved.sfxVolume * 100);
+  const ambPct = Math.round(saved.ambientVolume * 100);
+  if (sliderVolume) sliderVolume.value = String(sfxPct);
+  if (labelVolume) labelVolume.textContent = `${sfxPct}%`;
+  if (sliderAmbient) sliderAmbient.value = String(ambPct);
+  if (labelAmbient) labelAmbient.textContent = `${ambPct}%`;
+  updateHapticsUI(saved.hapticsEnabled);
+  updateMuteUI();
+}
+
 function toggleMute() {
   audio.unlock();
   audio.setMuted(!audio.muted);
   updateMuteUI();
+  saveSettings({ muted: audio.muted });
   if (!audio.muted) audio.playUiClick();
 }
 
 btnMute.addEventListener('click', toggleMute);
 btnTitleMute.addEventListener('click', toggleMute);
 
-btnMusicToggle.addEventListener('click', () => {
-  audio.unlock();
-  const next = !audio.musicEnabled;
-  audio.setMusicEnabled(next);
-  btnMusicToggle.classList.toggle('active', next);
-  btnMusicToggle.setAttribute('aria-pressed', String(next));
-  btnMusicToggle.textContent = next ? 'ON' : 'OFF';
-  audio.playUiClick();
-});
+if (btnHapticsToggle) {
+  btnHapticsToggle.addEventListener('click', () => {
+    audio.unlock();
+    const next = !pointer.hapticsEnabled;
+    pointer.setHapticsEnabled(next);
+    updateHapticsUI(next);
+    saveSettings({ hapticsEnabled: next });
+    if (next) pointer._vibrate?.(12);
+    audio.playUiClick();
+  });
+}
 
-sliderVolume.addEventListener('input', () => {
-  audio.unlock();
-  const pct = Number(sliderVolume.value);
-  labelVolume.textContent = `${pct}%`;
-  audio.setVolume(pct / 100);
-  if (pct > 0 && audio.muted) {
-    audio.setMuted(false);
-    updateMuteUI();
-  }
-});
+if (sliderVolume) {
+  sliderVolume.addEventListener('input', () => {
+    audio.unlock();
+    const pct = Number(sliderVolume.value);
+    if (labelVolume) labelVolume.textContent = `${pct}%`;
+    audio.setSfxVolume(pct / 100);
+    if (pct > 0 && audio.muted) {
+      audio.setMuted(false);
+      updateMuteUI();
+    }
+    saveSettings({ sfxVolume: pct / 100, muted: audio.muted });
+  });
+}
+
+if (sliderAmbient) {
+  sliderAmbient.addEventListener('input', () => {
+    audio.unlock();
+    const pct = Number(sliderAmbient.value);
+    if (labelAmbient) labelAmbient.textContent = `${pct}%`;
+    audio.setAmbientVolume(pct / 100);
+    if (pct > 0 && audio.muted) {
+      audio.setMuted(false);
+      updateMuteUI();
+    }
+    saveSettings({ ambientVolume: pct / 100, muted: audio.muted });
+  });
+}
 
 window.addEventListener('pointermove', (e) => {
   renderer.setCursorScreen(e.clientX, e.clientY);
@@ -1186,7 +1250,24 @@ document.addEventListener('visibilitychange', () => {
   audio.handleVisibilityChange(document.hidden);
 });
 
-window.addEventListener('resize', () => renderer.resize());
+function handleViewportLayoutChange() {
+  renderer.resize();
+  const desired = renderer.getDesiredLayout();
+  if (state.sim && typeof state.sim.setLayoutMode === 'function' && state.sim.layout !== desired) {
+    state.sim.setLayoutMode(desired);
+    particles.clear();
+    renderer.clearTransientVisuals();
+    pointer.reset();
+    renderer.arenaWidth = state.sim.arenaWidth;
+    renderer.arenaHeight = state.sim.arenaHeight;
+    renderer.resize();
+  }
+}
+
+window.addEventListener('resize', handleViewportLayoutChange);
+window.addEventListener('orientationchange', () => {
+  setTimeout(handleViewportLayoutChange, 60);
+});
 
 // =========================================================================
 // MAIN 60Hz FIXED-TIMESTEP LOOP
@@ -1344,6 +1425,8 @@ function initPwa() {
 
 // Initialize
 initPwa();
+renderer.resize();
+applySavedSettings();
 buildMapPicker();
 updateTutorialCtaUI();
 updateControlHintText();
@@ -1352,7 +1435,6 @@ updateDifficultySelectionUI();
 updateSpeedUI();
 updateRatioUI();
 updateRallyUI();
-updateMuteUI();
 createAttractSim();
 renderer.resize();
 requestAnimationFrame(frame);

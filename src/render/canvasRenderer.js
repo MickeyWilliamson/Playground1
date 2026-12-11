@@ -42,25 +42,99 @@ const ARCHETYPE_ROLE_FALLBACKS = {
   bastion: 'ARMOR · HIGH CAP',
 };
 
-// Deterministic ambient kinetic geometric motifs distributed across extended widescreen space
-const MEMPHIS_MOTIFS = [
-  { type: 'squiggle', nx: 0.065, ny: 0.14, s: 28, rot: -0.22, speed: 0.06, depth: 0.55, color: 'orange', accent: 'white' },
-  { type: 'zigzag', nx: 0.915, ny: 0.13, s: 26, rot: 0.18, speed: -0.07, depth: 0.55, color: 'yellow', accent: 'red' },
-  { type: 'arch', nx: 0.935, ny: 0.82, s: 24, rot: 0.45, speed: 0.09, depth: 0.65, color: 'blue', accent: 'white' },
-  { type: 'offsetTri', nx: 0.075, ny: 0.84, s: 22, rot: -0.35, speed: -0.1, depth: 0.65, color: 'red', accent: 'yellow' },
-  { type: 'checker', nx: 0.23, ny: 0.08, s: 26, rot: -0.18, speed: 0.05, depth: 0.4, color: 'white', accent: 'blue' },
-  { type: 'dotCluster', nx: 0.76, ny: 0.91, s: 10, rot: 0.15, speed: -0.04, depth: 0.45, color: 'yellow', accent: 'white' },
-  { type: 'stripedPill', nx: 0.945, ny: 0.47, s: 28, rot: 1.05, speed: 0.07, depth: 0.7, color: 'green', accent: 'white' },
-  { type: 'squiggle', nx: 0.048, ny: 0.50, s: 25, rot: 1.35, speed: -0.08, depth: 0.7, color: 'purple', accent: 'white' },
-  { type: 'zigzag', nx: 0.17, ny: 0.70, s: 22, rot: 0.42, speed: -0.06, depth: 0.35, color: 'green', accent: 'yellow' },
-  { type: 'offsetTri', nx: 0.84, ny: 0.66, s: 20, rot: 0.9, speed: 0.08, depth: 0.45, color: 'red', accent: 'orange' },
-  { type: 'dotCluster', nx: 0.50, ny: 0.06, s: 9, rot: 0.0, speed: 0.04, depth: 0.35, color: 'white', accent: 'red' },
-  { type: 'checker', nx: 0.48, ny: 0.94, s: 24, rot: 0.08, speed: -0.04, depth: 0.35, color: 'white', accent: 'yellow' },
-  { type: 'arch', nx: 0.30, ny: 0.25, s: 17, rot: -0.7, speed: 0.08, depth: 0.3, color: 'purple', accent: 'white' },
-  { type: 'confettiRing', nx: 0.70, ny: 0.24, s: 17, rot: 0.3, speed: -0.09, depth: 0.35, color: 'orange', accent: 'blue' },
-  { type: 'stripedPill', nx: 0.65, ny: 0.77, s: 21, rot: -0.35, speed: 0.07, depth: 0.3, color: 'blue', accent: 'white' },
-  { type: 'confettiRing', nx: 0.22, ny: 0.44, s: 15, rot: -0.4, speed: 0.1, depth: 0.3, color: 'yellow', accent: 'red' },
-];
+// Strict primary + white palette for decorative background patterns
+// (Secondary Orange/Green/Purple stay 100% reserved for live RYB clashes & Resonance Zones!)
+const STRICT_PRIMARY_KEYS = ['red', 'yellow', 'blue', 'white'];
+const STRICT_ACCENT_KEYS = ['red', 'yellow', 'blue'];
+
+function createSeededRng(seed) {
+  let s = (seed >>> 0) || 1337;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function buildBackdropComposition(seed = 1) {
+  const rng = createSeededRng(seed);
+  const gridLayout = Math.floor(rng() * 4); // 0: slashTL, 1: slashBR, 2: diagBand, 3: splitCorners
+  const gridFlip = rng() < 0.5;
+  const cutAngleShift = (rng() - 0.5) * 0.14;
+  const edgeAccentColor = STRICT_ACCENT_KEYS[Math.floor(rng() * 3)];
+  const secondAccentColor = STRICT_ACCENT_KEYS[(STRICT_ACCENT_KEYS.indexOf(edgeAccentColor) + 1) % 3];
+
+  // Generate 34 small scattered tilted Memphis pill sprinkles (strictly Red / Yellow / Blue / White)
+  // Weighted toward perimeter & asymmetric diagonal regions so central lanes stay ultra-readable
+  const pills = [];
+  for (let i = 0; i < 34; i++) {
+    let nx = rng();
+    let ny = rng();
+    const distFromCenter = Math.hypot(nx - 0.5, ny - 0.5);
+    // Push most pills away from the dead center combat zone
+    if (i < 26 && distFromCenter < 0.34) {
+      const a = Math.atan2(ny - 0.5, nx - 0.5) + (rng() - 0.5) * 0.6;
+      const pushR = 0.36 + rng() * 0.16;
+      nx = Math.max(0.025, Math.min(0.975, 0.5 + Math.cos(a) * pushR));
+      ny = Math.max(0.035, Math.min(0.965, 0.5 + Math.sin(a) * pushR));
+    }
+    const isWhite = rng() < 0.22;
+    const color = isWhite ? 'white' : STRICT_ACCENT_KEYS[Math.floor(rng() * 3)];
+    pills.push({
+      nx,
+      ny,
+      len: 10 + rng() * 11, // Small scattered pill sprinkles
+      thick: 3.4 + rng() * 2.2,
+      rot: rng() * Math.PI,
+      hollow: rng() < 0.42,
+      depth: 0.28 + rng() * 0.44,
+      color,
+      phase: rng() * Math.PI * 2,
+    });
+  }
+
+  // Generate 10 playful asymmetric geometric accent shapes (strictly RYB + White, ZERO secondary colors)
+  const shapeTypes = ['squiggle', 'zigzag', 'arch', 'offsetTri', 'checker', 'dotCluster', 'confettiRing'];
+  const anchors = [
+    [0.06, 0.14],
+    [0.92, 0.14],
+    [0.93, 0.83],
+    [0.07, 0.84],
+    [0.24, 0.08],
+    [0.77, 0.91],
+    [0.95, 0.48],
+    [0.05, 0.51],
+    [0.18, 0.68],
+    [0.83, 0.66],
+  ];
+  const motifs = anchors.map(([ax, ay], idx) => {
+    const color = STRICT_PRIMARY_KEYS[(idx + Math.floor(rng() * 3)) % STRICT_PRIMARY_KEYS.length];
+    const accent = color === 'white' ? STRICT_ACCENT_KEYS[idx % 3] : 'white';
+    return {
+      type: shapeTypes[(idx + Math.floor(rng() * shapeTypes.length)) % shapeTypes.length],
+      nx: Math.max(0.03, Math.min(0.97, ax + (rng() - 0.5) * 0.05)),
+      ny: Math.max(0.04, Math.min(0.96, ay + (rng() - 0.5) * 0.05)),
+      s: 16 + rng() * 11,
+      rot: (rng() - 0.5) * 1.8,
+      speed: (rng() < 0.5 ? 1 : -1) * (0.04 + rng() * 0.055),
+      depth: 0.35 + rng() * 0.35,
+      color,
+      accent,
+    };
+  });
+
+  return {
+    seed,
+    gridLayout,
+    gridFlip,
+    cutAngleShift,
+    edgeAccentColor,
+    secondAccentColor,
+    pills,
+    motifs,
+  };
+}
 
 function getRamp(key) {
   return (FACTION_COLORS && FACTION_COLORS[key]) || FALLBACK_RAMPS[key] || FALLBACK_RAMPS.neutral;
@@ -100,8 +174,17 @@ export class CanvasRenderer {
     // Smooth faction ambient nebula weights
     this.nebulaWeights = { red: 0.33, yellow: 0.33, blue: 0.34 };
 
+    // Procedurally varied asymmetric Memphis backdrop (refreshes per match / arena)
+    this.backdrop = buildBackdropComposition(Math.floor(Math.random() * 99991) + 1);
+
     this.glowSprites = this._buildGlowSprites();
     this.resize();
+  }
+
+  randomizeBackdrop(seed = null) {
+    const nextSeed =
+      seed != null ? seed : ((Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0) || 42;
+    this.backdrop = buildBackdropComposition(nextSeed);
   }
 
   _buildGlowSprites() {
@@ -172,23 +255,63 @@ export class CanvasRenderer {
     this._updateCamera();
   }
 
+  getDesiredLayout() {
+    const aspect = this.width / Math.max(1, this.height);
+    return aspect < 0.95 ? 'portrait' : 'landscape';
+  }
+
+  getArenaScale() {
+    return this.scale || 1;
+  }
+
+  /**
+   * Scales world-space badges/text upward on compact mobile viewports so every
+   * on-canvas label stays comfortably readable (>= 11.5–15px CSS).
+   */
+  getUiBadgeScale() {
+    return Math.min(1.85, Math.max(1.0, 1 / Math.max(0.32, this.scale * 1.48)));
+  }
+
   _updateCamera() {
     const aspect = this.width / Math.max(1, this.height);
-    this.isPortrait = aspect < 0.85;
-    this.cameraRot = this.isPortrait ? -Math.PI * 0.5 : 0;
+    const viewportPortrait = aspect < 0.95;
+    const arenaPortrait = this.arenaHeight > this.arenaWidth;
 
-    const isCompact = this.width < 640 || this.height < 560;
+    this.isPortrait = viewportPortrait;
+    // Only rotate if an unprojected landscape map were ever rendered in portrait;
+    // native portrait arenas (960x1520) render 100% upright with zero rotation!
+    this.cameraRot = viewportPortrait && !arenaPortrait ? -Math.PI * 0.5 : 0;
+
+    const isCompactPortrait = viewportPortrait && this.width < 640;
+    const isCompactLandscape = !viewportPortrait && this.height < 520;
     const isPlaying = this.mode === 'playing';
 
-    const safeTop = isPlaying ? (isCompact ? 68 : 48) : 10;
-    const safeBottom = isPlaying ? (isCompact ? 62 : 48) : 10;
-    const safeSide = isCompact ? 8 : 12;
+    let safeTop = 10;
+    let safeBottom = 10;
+    let safeSide = 12;
+    if (isPlaying) {
+      if (isCompactPortrait) {
+        safeTop = 70;
+        safeBottom = 74;
+        safeSide = 6;
+      } else if (isCompactLandscape) {
+        safeTop = 44;
+        safeBottom = 50;
+        safeSide = 10;
+      } else {
+        safeTop = 48;
+        safeBottom = 50;
+        safeSide = 12;
+      }
+    } else if (isCompactPortrait) {
+      safeSide = 6;
+    }
 
     const availW = Math.max(120, this.width - safeSide * 2);
     const availH = Math.max(120, this.height - safeTop - safeBottom);
 
-    const effW = this.isPortrait ? this.arenaHeight : this.arenaWidth;
-    const effH = this.isPortrait ? this.arenaWidth : this.arenaHeight;
+    const effW = this.cameraRot !== 0 ? this.arenaHeight : this.arenaWidth;
+    const effH = this.cameraRot !== 0 ? this.arenaWidth : this.arenaHeight;
 
     this.scale = Math.min(availW / effW, availH / effH);
     this.camScreenX = safeSide + availW * 0.5;
@@ -331,8 +454,69 @@ export class CanvasRenderer {
   }
 
   /* =========================================================================
-     LAYER 0 — FULL-BLEED OBSIDIAN FIELD & AMBIENT FACTION WASH
+     LAYER 0 — FULL-BLEED OBSIDIAN FIELD & ASYMMETRIC LIVING RYB GRID
      ========================================================================= */
+  _traceAsymmetricGridRegions(ctx, w, h) {
+    const b = this.backdrop;
+    const flip = b.gridFlip;
+    const shift = b.cutAngleShift;
+    const xPos = (nx) => (flip ? (1 - nx) * w : nx * w);
+
+    const regions = [];
+    if (b.gridLayout === 0) {
+      // Bold diagonal slash across upper-left + smaller counterbalancing lower-right wedge
+      regions.push([
+        [xPos(0), 0],
+        [xPos(0.68 + shift), 0],
+        [xPos(0.26 + shift), h],
+        [xPos(0), h],
+      ]);
+      regions.push([
+        [xPos(1), h],
+        [xPos(0.66 - shift), h],
+        [xPos(1), h * (0.48 - shift)],
+      ]);
+    } else if (b.gridLayout === 1) {
+      // Asymmetric sweeping lower-left triangle + upper-right diagonal ribbon
+      regions.push([
+        [xPos(0), h * (0.28 + shift)],
+        [xPos(0.62 + shift), h],
+        [xPos(0), h],
+      ]);
+      regions.push([
+        [xPos(0.46 - shift), 0],
+        [xPos(1), 0],
+        [xPos(1), h * (0.58 + shift)],
+      ]);
+    } else if (b.gridLayout === 2) {
+      // Wide playful diagonal band slashing across the canvas + opposite corner accent
+      regions.push([
+        [xPos(0.18 + shift), 0],
+        [xPos(0.76 + shift), 0],
+        [xPos(0.42 + shift), h],
+        [xPos(-0.08 + shift), h],
+      ]);
+      regions.push([
+        [xPos(0.76), h],
+        [xPos(1), h * 0.62],
+        [xPos(1), h],
+      ]);
+    } else {
+      // Split opposing diagonal corner planes (asymmetric sizes)
+      regions.push([
+        [xPos(0), 0],
+        [xPos(0.56 + shift), 0],
+        [xPos(0), h * (0.68 + shift)],
+      ]);
+      regions.push([
+        [xPos(1), h],
+        [xPos(0.42 - shift), h],
+        [xPos(1), h * (0.28 - shift)],
+      ]);
+    }
+    return regions;
+  }
+
   _drawLayer0Backdrop(ctx, sim) {
     const w = this.width;
     const h = this.height;
@@ -348,7 +532,7 @@ export class CanvasRenderer {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle dynamic ambient faction nebula washes in 3 corners weighted by troop share
+    // Subtle dynamic ambient primary-color nebula washes weighted by troop share
     const nebulaAnchors = [
       { key: 'red', x: w * 0.16, y: h * 0.22, w: this.nebulaWeights.red },
       { key: 'yellow', x: w * 0.84, y: h * 0.22, w: this.nebulaWeights.yellow },
@@ -362,23 +546,121 @@ export class CanvasRenderer {
       this._drawGlow(ctx, a.key, a.x, a.y, rad, (0.045 + a.w * 0.085) * breathe);
     }
 
-    // Ultra-faint full-bleed blueprint dot-matrix lattice (edge-to-edge, zero box frame)
-    const step = w < 640 ? 38 : 48;
-    const offX = ((w % step) * 0.5) - this.smoothCursorX * 4;
-    const offY = ((h % step) * 0.5) - this.smoothCursorY * 4;
-    ctx.fillStyle = 'rgba(210, 224, 255, 0.045)';
+    // Asymmetric Diagonal-Cut Thin Architectural Grid + Living RYB Territory Tint
+    const regions = this._traceAsymmetricGridRegions(ctx, w, h);
+    const gridStep = w < 640 ? 34 : 46;
+    const offX = ((w % gridStep) * 0.5) - this.smoothCursorX * 5;
+    const offY = ((h % gridStep) * 0.5) - this.smoothCursorY * 5;
+
+    ctx.save();
+    // Clip to all asymmetric diagonal regions in one clean path
     ctx.beginPath();
-    for (let x = offX; x < w; x += step) {
-      for (let y = offY; y < h; y += step) {
-        ctx.rect(x, y, 1.5, 1.5);
+    for (let r = 0; r < regions.length; r++) {
+      const poly = regions[r];
+      ctx.moveTo(poly[0][0], poly[0][1]);
+      for (let p = 1; p < poly.length; p++) {
+        ctx.lineTo(poly[p][0], poly[p][1]);
+      }
+      ctx.closePath();
+    }
+    ctx.clip();
+
+    // Very subtle tinted plane lift inside the diagonal cut
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.016)';
+    ctx.fillRect(0, 0, w, h);
+
+    // Base thin 1px crisp architectural grid lines
+    ctx.strokeStyle = 'rgba(215, 228, 255, 0.072)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = offX; x < w + gridStep; x += gridStep) {
+      const gx = Math.round(x) + 0.5;
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, h);
+    }
+    for (let y = offY; y < h + gridStep; y += gridStep) {
+      const gy = Math.round(y) + 0.5;
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+    }
+    ctx.stroke();
+
+    // Living Territory Grid Tint: illuminate nearby grid segments & + intersections in owning primary color!
+    if (sim && sim.towers && sim.towers.length > 0) {
+      for (let i = 0; i < sim.towers.length; i++) {
+        const t = sim.towers[i];
+        if (t.owner === 'neutral') continue;
+        const scr = this.worldToScreen(t.x, t.y);
+        const radiusPx = Math.max(95, (t.radius || 38) * this.scale * (3.6 + (t.tier || 1) * 0.45));
+        const ramp = getRamp(t.owner);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(scr.x, scr.y, radiusPx, 0, Math.PI * 2);
+        ctx.clip();
+
+        ctx.strokeStyle = ramp.core;
+        ctx.globalAlpha = 0.24;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        const startX = Math.floor((scr.x - radiusPx - offX) / gridStep) * gridStep + offX;
+        const startY = Math.floor((scr.y - radiusPx - offY) / gridStep) * gridStep + offY;
+        for (let x = startX; x <= scr.x + radiusPx; x += gridStep) {
+          const gx = Math.round(x) + 0.5;
+          ctx.moveTo(gx, scr.y - radiusPx);
+          ctx.lineTo(gx, scr.y + radiusPx);
+        }
+        for (let y = startY; y <= scr.y + radiusPx; y += gridStep) {
+          const gy = Math.round(y) + 0.5;
+          ctx.moveTo(scr.x - radiusPx, gy);
+          ctx.lineTo(scr.x + radiusPx, gy);
+        }
+        ctx.stroke();
+
+        // Tiny bright primary + marks at grid intersections
+        ctx.globalAlpha = 0.42;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        for (let x = startX; x <= scr.x + radiusPx; x += gridStep) {
+          for (let y = startY; y <= scr.y + radiusPx; y += gridStep) {
+            if ((x - scr.x) * (x - scr.x) + (y - scr.y) * (y - scr.y) > radiusPx * radiusPx) continue;
+            ctx.moveTo(x - 3, y);
+            ctx.lineTo(x + 3, y);
+            ctx.moveTo(x, y - 3);
+            ctx.lineTo(x, y + 3);
+          }
+        }
+        ctx.stroke();
+        ctx.restore();
       }
     }
-    ctx.fill();
+    ctx.restore(); // end diagonal grid clip
 
-    // Faint central geometric orbital guide rings in world proportions (pure atmosphere)
+    // Crisp playful primary-tinted diagonal cut hairlines framing the asymmetric grid edges
+    ctx.save();
+    for (let r = 0; r < regions.length; r++) {
+      const poly = regions[r];
+      const cutColor =
+        r === 0 ? getRamp(this.backdrop.edgeAccentColor).core : getRamp(this.backdrop.secondAccentColor).core;
+      ctx.strokeStyle = cutColor;
+      ctx.globalAlpha = r === 0 ? 0.28 : 0.22;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash(r === 0 ? [10, 8] : [5, 7]);
+      ctx.beginPath();
+      ctx.moveTo(poly[0][0], poly[0][1]);
+      for (let p = 1; p < poly.length; p++) {
+        ctx.lineTo(poly[p][0], poly[p][1]);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.restore();
+
+    // Faint central geometric orbital guide ring in world proportions (pure atmosphere)
     if (sim) {
       ctx.save();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.028)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.032)';
       ctx.lineWidth = 1.5;
       const ringR = Math.min(w, h) * 0.34;
       ctx.setLineDash([6, 12]);
@@ -392,24 +674,60 @@ export class CanvasRenderer {
   }
 
   /* =========================================================================
-     LAYER 1 — PARALLAX KINETIC GEOMETRIC GRAPHIC ACCENTS
+     LAYER 1 — STRICT-RYB SCATTERED PILL SPRINKLES & GEOMETRIC GRAPHIC ACCENTS
      ========================================================================= */
   _drawLayer1MemphisParallax(ctx) {
     const w = this.width;
     const h = this.height;
-    const scaleFactor = Math.max(0.72, Math.min(1.18, Math.min(w, h) / 740));
+    const scaleFactor = Math.max(0.75, Math.min(1.18, Math.min(w, h) / 740));
+    const { pills, motifs } = this.backdrop;
 
     ctx.save();
-    for (let i = 0; i < MEMPHIS_MOTIFS.length; i++) {
-      const m = MEMPHIS_MOTIFS[i];
+
+    // 1A. Small scattered tilted pill sprinkles (strictly Red / Yellow / Blue / White — distinct from round glowing troops!)
+    for (let i = 0; i < pills.length; i++) {
+      const p = pills[i];
+      const px =
+        p.nx * w +
+        Math.sin(this.time * 0.22 + p.phase) * 5 -
+        this.smoothCursorX * 11 * p.depth;
+      const py =
+        p.ny * h +
+        Math.cos(this.time * 0.19 + p.phase * 1.2) * 5 -
+        this.smoothCursorY * 10 * p.depth;
+      const len = p.len * scaleFactor;
+      const thick = p.thick * scaleFactor;
+      const ramp = getRamp(p.color);
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(p.rot + Math.sin(this.time * 0.28 + p.phase) * 0.08);
+      ctx.globalAlpha = p.hollow ? 0.3 : 0.24;
+
+      ctx.beginPath();
+      ctx.roundRect(-len * 0.5, -thick * 0.5, len, thick, thick * 0.5);
+      if (p.hollow) {
+        ctx.strokeStyle = ramp.core;
+        ctx.lineWidth = 1.65 * scaleFactor;
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = ramp.core;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 1B. Playful asymmetric primary-color geometric graphic accents (strictly RYB + White)
+    for (let i = 0; i < motifs.length; i++) {
+      const m = motifs[i];
       const px =
         m.nx * w +
-        Math.sin(this.time * 0.25 + i * 1.7) * 10 -
-        this.smoothCursorX * 16 * m.depth;
+        Math.sin(this.time * 0.24 + i * 1.7) * 8 -
+        this.smoothCursorX * 15 * m.depth;
       const py =
         m.ny * h +
-        Math.cos(this.time * 0.22 + i * 1.3) * 9 -
-        this.smoothCursorY * 14 * m.depth;
+        Math.cos(this.time * 0.21 + i * 1.3) * 7 -
+        this.smoothCursorY * 13 * m.depth;
       const s = m.s * scaleFactor;
       const ramp = getRamp(m.color);
       const accentRamp = getRamp(m.accent || 'white');
@@ -417,141 +735,107 @@ export class CanvasRenderer {
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(m.rot + this.time * m.speed);
-      const baseAlpha = m.depth >= 0.55 ? 0.25 : m.depth >= 0.4 ? 0.19 : 0.13;
+      const baseAlpha = m.depth >= 0.55 ? 0.27 : 0.19;
       ctx.globalAlpha = baseAlpha;
       ctx.strokeStyle = ramp.core;
       ctx.fillStyle = ramp.core;
-      ctx.lineWidth = 3 * scaleFactor;
+      ctx.lineWidth = 2.8 * scaleFactor;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
 
       if (m.type === 'squiggle') {
-        // Bold wavy sinusoidal ribbon with crisp offset accent echo
         const traceWave = (ox, oy) => {
           ctx.beginPath();
-          ctx.moveTo(-s * 1.15 + ox, oy);
-          ctx.quadraticCurveTo(-s * 0.82 + ox, -s * 0.48 + oy, -s * 0.46 + ox, oy);
-          ctx.quadraticCurveTo(-s * 0.1 + ox, s * 0.48 + oy, s * 0.26 + ox, oy);
-          ctx.quadraticCurveTo(s * 0.62 + ox, -s * 0.48 + oy, s * 0.98 + ox, oy);
+          ctx.moveTo(-s * 1.1 + ox, oy);
+          ctx.quadraticCurveTo(-s * 0.78 + ox, -s * 0.45 + oy, -s * 0.42 + ox, oy);
+          ctx.quadraticCurveTo(-s * 0.06 + ox, s * 0.45 + oy, s * 0.3 + ox, oy);
+          ctx.quadraticCurveTo(s * 0.66 + ox, -s * 0.45 + oy, s * 1.0 + ox, oy);
           ctx.stroke();
         };
         ctx.strokeStyle = accentRamp.core;
         ctx.globalAlpha = baseAlpha * 0.45;
-        traceWave(3.5, 4);
+        traceWave(3, 3.5);
         ctx.strokeStyle = ramp.core;
         ctx.globalAlpha = baseAlpha;
         traceWave(0, 0);
       } else if (m.type === 'zigzag') {
-        // Sharp 80s lightning zigzag with offset graphic echo
         const traceZig = (ox, oy) => {
           ctx.beginPath();
-          ctx.moveTo(-s * 1.05 + ox, s * 0.22 + oy);
-          ctx.lineTo(-s * 0.62 + ox, -s * 0.28 + oy);
-          ctx.lineTo(-s * 0.2 + ox, s * 0.22 + oy);
-          ctx.lineTo(s * 0.22 + ox, -s * 0.28 + oy);
-          ctx.lineTo(s * 0.64 + ox, s * 0.22 + oy);
-          ctx.lineTo(s * 1.06 + ox, -s * 0.28 + oy);
+          ctx.moveTo(-s + ox, s * 0.22 + oy);
+          ctx.lineTo(-s * 0.58 + ox, -s * 0.26 + oy);
+          ctx.lineTo(-s * 0.16 + ox, s * 0.22 + oy);
+          ctx.lineTo(s * 0.26 + ox, -s * 0.26 + oy);
+          ctx.lineTo(s * 0.68 + ox, s * 0.22 + oy);
+          ctx.lineTo(s * 1.05 + ox, -s * 0.26 + oy);
           ctx.stroke();
         };
         ctx.strokeStyle = accentRamp.core;
-        ctx.globalAlpha = baseAlpha * 0.48;
-        traceZig(3, 4);
+        ctx.globalAlpha = baseAlpha * 0.45;
+        traceZig(3, 3.5);
         ctx.strokeStyle = ramp.core;
         ctx.globalAlpha = baseAlpha;
         traceZig(0, 0);
       } else if (m.type === 'arch') {
-        // Playful half-circle graphic arch + offset outline echo
         ctx.fillStyle = ramp.core;
-        ctx.globalAlpha = baseAlpha * 0.45;
+        ctx.globalAlpha = baseAlpha * 0.42;
         ctx.beginPath();
-        ctx.arc(0, s * 0.2, s * 0.85, Math.PI, 0);
+        ctx.arc(0, s * 0.2, s * 0.82, Math.PI, 0);
         ctx.closePath();
         ctx.fill();
-
         ctx.globalAlpha = baseAlpha;
         ctx.strokeStyle = accentRamp.core;
-        ctx.lineWidth = 2.6 * scaleFactor;
+        ctx.lineWidth = 2.4 * scaleFactor;
         ctx.beginPath();
-        ctx.arc(4, s * 0.2 + 4, s * 0.85, Math.PI, 0);
+        ctx.arc(4, s * 0.2 + 4, s * 0.82, Math.PI, 0);
         ctx.closePath();
         ctx.stroke();
       } else if (m.type === 'offsetTri') {
-        // Solid triangle paired with playful offset hollow triangle
         const traceTri = (ox, oy) => {
           ctx.beginPath();
-          ctx.moveTo(ox, -s * 0.92 + oy);
-          ctx.lineTo(s * 0.85 + ox, s * 0.72 + oy);
-          ctx.lineTo(-s * 0.85 + ox, s * 0.72 + oy);
+          ctx.moveTo(ox, -s * 0.88 + oy);
+          ctx.lineTo(s * 0.8 + ox, s * 0.68 + oy);
+          ctx.lineTo(-s * 0.8 + ox, s * 0.68 + oy);
           ctx.closePath();
         };
         ctx.fillStyle = ramp.core;
-        ctx.globalAlpha = baseAlpha * 0.42;
+        ctx.globalAlpha = baseAlpha * 0.4;
         traceTri(0, 0);
         ctx.fill();
-
         ctx.strokeStyle = accentRamp.core;
         ctx.globalAlpha = baseAlpha;
-        ctx.lineWidth = 2.4 * scaleFactor;
-        traceTri(5, 5);
+        ctx.lineWidth = 2.2 * scaleFactor;
+        traceTri(4.5, 4.5);
         ctx.stroke();
       } else if (m.type === 'checker') {
-        // Crisp 2x5 geometric checkerboard graphic strip
-        const cell = s * 0.34;
+        const cell = s * 0.32;
         const startX = -cell * 2.5;
         const startY = -cell;
         for (let r = 0; r < 2; r++) {
           for (let c = 0; c < 5; c++) {
             ctx.fillStyle = (r + c) % 2 === 0 ? ramp.core : accentRamp.core;
-            ctx.globalAlpha = (r + c) % 2 === 0 ? baseAlpha * 0.95 : baseAlpha * 0.45;
+            ctx.globalAlpha = (r + c) % 2 === 0 ? baseAlpha * 0.95 : baseAlpha * 0.42;
             ctx.fillRect(startX + c * cell, startY + r * cell, cell - 1, cell - 1);
           }
         }
-      } else if (m.type === 'stripedPill') {
-        // Graphic rounded pill bar with bold diagonal black-and-white stripes
-        const pw = s * 1.85;
-        const ph = s * 0.62;
-        ctx.beginPath();
-        ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, ph * 0.5);
-        ctx.save();
-        ctx.clip();
-        ctx.fillStyle = ramp.core;
-        ctx.globalAlpha = baseAlpha * 0.35;
-        ctx.fillRect(-pw * 0.5, -ph * 0.5, pw, ph);
-        ctx.strokeStyle = accentRamp.core;
-        ctx.globalAlpha = baseAlpha * 0.95;
-        ctx.lineWidth = 2.4 * scaleFactor;
-        for (let sx = -pw; sx < pw; sx += 9 * scaleFactor) {
-          ctx.beginPath();
-          ctx.moveTo(sx, -ph);
-          ctx.lineTo(sx + ph, ph);
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.strokeStyle = ramp.core;
-        ctx.globalAlpha = baseAlpha;
-        ctx.lineWidth = 2.2 * scaleFactor;
-        ctx.stroke();
       } else if (m.type === 'dotCluster') {
-        // Playful 2x3 polka-dot graphic cluster
-        const gap = s * 1.45;
+        const gap = s * 0.56;
         for (let r = 0; r < 2; r++) {
           for (let c = -1; c <= 1; c++) {
             ctx.fillStyle = (r + c) % 2 === 0 ? ramp.core : accentRamp.core;
             ctx.beginPath();
-            ctx.arc(c * gap + (r ? gap * 0.35 : 0), (r - 0.5) * gap, 3.2 * scaleFactor, 0, Math.PI * 2);
+            ctx.arc(c * gap + (r ? gap * 0.35 : 0), (r - 0.5) * gap, 3.0 * scaleFactor, 0, Math.PI * 2);
             ctx.fill();
           }
         }
       } else if (m.type === 'confettiRing') {
-        // Half ring + offset solid dot
         ctx.strokeStyle = ramp.core;
-        ctx.lineWidth = 3.2 * scaleFactor;
+        ctx.lineWidth = 3.0 * scaleFactor;
         ctx.beginPath();
-        ctx.arc(0, 0, s * 0.82, -0.3, Math.PI * 1.15);
+        ctx.arc(0, 0, s * 0.78, -0.3, Math.PI * 1.15);
         ctx.stroke();
         ctx.fillStyle = accentRamp.core;
         ctx.beginPath();
-        ctx.arc(s * 0.48, -s * 0.45, 4 * scaleFactor, 0, Math.PI * 2);
+        ctx.arc(s * 0.45, -s * 0.42, 3.6 * scaleFactor, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -693,30 +977,33 @@ export class CanvasRenderer {
     const title = z.shortLabel || zoneCfg?.shortLabel || meta?.title;
     const effect = zoneCfg?.effectLabel || meta?.sub;
     if (title) {
+      const badgeScale = Math.min(1.55, this.getUiBadgeScale());
       ctx.save();
       if (this.cameraRot) ctx.rotate(-this.cameraRot);
-      ctx.globalAlpha = 0.94 * fade;
+      ctx.translate(0, r - 24);
+      ctx.scale(badgeScale, badgeScale);
+      ctx.globalAlpha = 0.96 * fade;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      const titleY = r - 36;
-      ctx.font = '800 12px "Space Grotesk", Arial, sans-serif';
+      const titleY = -12;
+      ctx.font = '800 12.5px "Space Grotesk", Arial, sans-serif';
       ctx.lineWidth = 4;
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(4, 6, 14, 0.92)';
+      ctx.strokeStyle = 'rgba(4, 6, 14, 0.94)';
       ctx.strokeText(title, 0, titleY);
       ctx.fillStyle = ramp.hi;
       ctx.fillText(title, 0, titleY);
 
       if (effect) {
-        const pillY = r - 16;
-        ctx.font = '800 10.5px "Space Grotesk", Arial, sans-serif';
+        const pillY = 8;
+        ctx.font = '800 11px "Space Grotesk", Arial, sans-serif';
         const tw = ctx.measureText(effect).width;
-        const pw = Math.max(76, tw + 16);
+        const pw = Math.max(82, tw + 16);
         const ph = 20;
 
         // Crisp dark contrast pill with vibrant zone-color border
-        ctx.fillStyle = 'rgba(5, 8, 18, 0.9)';
+        ctx.fillStyle = 'rgba(5, 8, 18, 0.92)';
         ctx.strokeStyle = ramp.core;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
@@ -1470,21 +1757,23 @@ export class CanvasRenderer {
         ctx.restore();
       }
 
-      // High-contrast obsidian core medallion behind garrison count (AAA contrast on all 4 colors!)
-      const medR = Math.max(16, baseR * 0.49);
+      // High-contrast obsidian core medallion behind garrison count (screen-space readable on mobile!)
+      const numBoost = Math.min(1.42, Math.max(1, 15.5 / Math.max(6, 20 * this.scale)));
+      const medR = Math.min(baseR * 0.68, Math.max(17, baseR * 0.49 * (0.82 + numBoost * 0.18)));
       ctx.globalAlpha = 1;
-      ctx.fillStyle = 'rgba(6, 8, 18, 0.78)';
+      ctx.fillStyle = 'rgba(6, 8, 18, 0.84)';
       ctx.beginPath();
       ctx.arc(0, 0, medR, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = ramp.hi;
-      ctx.globalAlpha = 0.55;
-      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
 
-      // Bold crisp white tabular garrison count
+      // Bold crisp white tabular garrison count (minimum ~15.5px CSS on phones)
+      const countFontPx = Math.round(20 * numBoost);
       ctx.globalAlpha = 1;
-      ctx.font = '800 20px "Space Grotesk", Arial, sans-serif';
+      ctx.font = `800 ${countFontPx}px "Space Grotesk", Arial, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = COLORS.white;
@@ -1828,9 +2117,11 @@ export class CanvasRenderer {
       ctx.restore();
 
       // Crisp camera-upright CANCEL micro-label at the U-turn apex
+      const uiScale = Math.min(1.6, this.getUiBadgeScale());
       ctx.save();
-      ctx.translate(apexX + up.x * 16, apexY + up.y * 16);
+      ctx.translate(apexX + up.x * (18 * uiScale), apexY + up.y * (18 * uiScale));
       if (this.cameraRot) ctx.rotate(-this.cameraRot);
+      ctx.scale(uiScale, uiScale);
       const label = 'CANCEL';
       ctx.font = '800 11px "Space Grotesk", Arial, sans-serif';
       const pw = Math.max(66, ctx.measureText(label).width + 18);
@@ -1968,12 +2259,14 @@ export class CanvasRenderer {
 
       // Subtle action micro-tag at midpoint of final segment
       if (seg === waypoints.length - 2) {
+        const uiScale = Math.min(1.6, this.getUiBadgeScale());
         const tag = style === 'rally' ? 'RALLY' : style === 'chain' ? 'CHAIN' : 'LAUNCH';
-        const mx = (x0 + x1) * 0.5 + up.x * 20;
-        const my = (y0 + y1) * 0.5 + up.y * 20;
+        const mx = (x0 + x1) * 0.5 + up.x * (22 * uiScale);
+        const my = (y0 + y1) * 0.5 + up.y * (22 * uiScale);
         ctx.save();
         ctx.translate(mx, my);
         if (this.cameraRot) ctx.rotate(-this.cameraRot);
+        ctx.scale(uiScale, uiScale);
         ctx.font = '800 10.5px "Space Grotesk", Arial, sans-serif';
         const pw = Math.max(58, ctx.measureText(tag).width + 16);
         const ph = 20;
@@ -1999,6 +2292,7 @@ export class CanvasRenderer {
      ========================================================================= */
   _drawTierCrownBadges(ctx, sim) {
     const towers = sim.towers || [];
+    const uiScale = Math.min(1.55, this.getUiBadgeScale());
     for (let i = 0; i < towers.length; i++) {
       const t = towers[i];
       const tier = t.tier || 1;
@@ -2009,17 +2303,17 @@ export class CanvasRenderer {
       const baseR = t.radius || SIM_CONFIG.towerRadius || 38;
       const tierScale = isMax ? 1.1 : 1.05;
       const badgeText = isMax ? 'III ★' : 'II';
-      const crownY = -(baseR * tierScale) + (archetype === 'prism' ? -5 : 1);
-      const bw = isMax ? 38 : 24;
-      const bh = 17;
+      const crownY = -(baseR * tierScale) + (archetype === 'prism' ? -6 : 0);
+      const bw = isMax ? 40 : 26;
+      const bh = 18;
 
       ctx.save();
       ctx.translate(t.x, t.y);
       if (this.cameraRot) ctx.rotate(-this.cameraRot);
       ctx.translate(0, crownY);
+      ctx.scale(uiScale, uiScale);
 
       if (isMax) {
-        // Subtle golden radiance behind Tier III ★ crown badge
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.fillStyle = 'rgba(255, 232, 110, 0.34)';
@@ -2029,13 +2323,11 @@ export class CanvasRenderer {
         ctx.restore();
       }
 
-      // Playful hard-edge Memphis offset ink shadow
       ctx.fillStyle = '#070912';
       ctx.beginPath();
       ctx.roundRect(-bw * 0.5 + 2.5, -bh * 0.5 + 2.5, bw, bh, 6);
       ctx.fill();
 
-      // Crisp high-contrast Memphis pill badge
       ctx.fillStyle = isMax ? '#FFF5A8' : '#FFFFFF';
       ctx.strokeStyle = '#070912';
       ctx.lineWidth = 2.0;
@@ -2044,7 +2336,7 @@ export class CanvasRenderer {
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = '800 10.5px "Space Grotesk", Arial, sans-serif';
+      ctx.font = '800 10.8px "Space Grotesk", Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#070912';
@@ -2054,7 +2346,7 @@ export class CanvasRenderer {
   }
 
   _drawLayer8WorldUI(ctx, sim, inputState, tutorialState = null) {
-    // 8.0. Post-troops Memphis Tier II / III ★ crown badges (never covered by orbiting troops)
+    // 8.0. Post-troops Tier II / III ★ crown badges (never covered by orbiting troops)
     this._drawTierCrownBadges(ctx, sim);
 
     // 8A. Pooled battle callouts (kept camera-upright)
@@ -2077,12 +2369,11 @@ export class CanvasRenderer {
         ? inputState.targetTower.id
         : null;
 
-    // 8C. Unmistakable Memphis Upgrade-Ready Pill above EVERY eligible player tower (t.canUpgrade)
+    // 8C. Unmistakable Upgrade-Ready Pill above EVERY eligible player tower (t.canUpgrade)
     if (sim.status === 'playing' && sim.playerFaction) {
       for (let i = 0; i < sim.towers.length; i++) {
         const t = sim.towers[i];
         if (t.owner !== sim.playerFaction || !t.canUpgrade) continue;
-        // Skip only if a launch preview badge is currently drawn right above this exact tower
         if (launchBadgeTowerId === t.id) continue;
 
         const isFocused =
@@ -2117,10 +2408,48 @@ export class CanvasRenderer {
       }
     }
 
-    // 8E. Floating Launch Count / Rally Preview Pill while dragging or hovering target from tap-selection
+    // 8E. Floating Launch Count / Rally Preview Pill OR clean Open-Space Cancel Cue
     if (launchBadgeTowerId != null) {
       this._drawLaunchBadge(ctx, sim, inputState);
+    } else if (inputState.isDragging && inputState.isCancel && inputState.cursor) {
+      this._drawCancelCursorCue(ctx, sim, inputState);
     }
+  }
+
+  _drawCancelCursorCue(ctx, sim, inputState) {
+    const origin = sim.towersById.get(inputState.originTowerId);
+    if (!origin) return;
+    const dist = Math.hypot(inputState.cursor.x - origin.x, inputState.cursor.y - origin.y);
+    if (dist < 24 && !inputState.targetTower) return;
+    const isOverOrigin = inputState.targetTower && inputState.targetTower.id === origin.id;
+    const label = isOverOrigin ? 'CANCEL' : 'RELEASE TO CANCEL';
+    const up = this.getScreenUpVector();
+    const uiScale = Math.min(1.5, this.getUiBadgeScale());
+    const cx = (isOverOrigin ? origin.x : inputState.cursor.x) + up.x * 38;
+    const cy = (isOverOrigin ? origin.y : inputState.cursor.y) + up.y * 38;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (this.cameraRot) ctx.rotate(-this.cameraRot);
+    ctx.scale(uiScale, uiScale);
+    ctx.font = '800 10.5px "Space Grotesk", Arial, sans-serif';
+    const tw = ctx.measureText(label).width;
+    const pw = Math.max(66, tw + 18);
+    const ph = 22;
+
+    ctx.fillStyle = 'rgba(7, 9, 18, 0.92)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 11);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(225, 234, 255, 0.92)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, 0.5);
+    ctx.restore();
   }
 
   _drawArchetypeMicroTag(ctx, tower, up) {
@@ -2131,30 +2460,32 @@ export class CanvasRenderer {
     const tier = tower.tier || 1;
     const label = `${name} T${tier} · ${roleTag}`;
     const ramp = getRamp(tower.owner);
+    const uiScale = Math.min(1.6, this.getUiBadgeScale());
 
     const tierScale = tier === 3 ? 1.1 : tier === 2 ? 1.05 : 1.0;
-    const belowDist = (tower.radius || 38) * tierScale + (tier >= 2 ? 32 : 24);
+    const belowDist = (tower.radius || 38) * tierScale + (tier >= 2 ? 34 : 26) * Math.min(1.25, uiScale);
     const tx = tower.x - up.x * belowDist;
     const ty = tower.y - up.y * belowDist;
 
     ctx.save();
     ctx.translate(tx, ty);
     if (this.cameraRot) ctx.rotate(-this.cameraRot);
+    ctx.scale(uiScale, uiScale);
 
-    ctx.font = '700 10.5px "Space Grotesk", Arial, sans-serif';
+    ctx.font = '700 11px "Space Grotesk", Arial, sans-serif';
     const textW = ctx.measureText(label).width;
-    const pillW = Math.max(92, textW + 18);
-    const pillH = 21;
+    const pillW = Math.max(96, textW + 18);
+    const pillH = 22;
 
-    ctx.fillStyle = 'rgba(6, 9, 20, 0.88)';
-    ctx.strokeStyle = tower.owner === 'neutral' ? 'rgba(180, 198, 232, 0.45)' : ramp.hi;
-    ctx.lineWidth = 1.4;
+    ctx.fillStyle = 'rgba(6, 9, 20, 0.92)';
+    ctx.strokeStyle = tower.owner === 'neutral' ? 'rgba(180, 198, 232, 0.5)' : ramp.hi;
+    ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 10.5);
+    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 11);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(244, 248, 255, 0.96)';
+    ctx.fillStyle = 'rgba(244, 248, 255, 0.98)';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, 0, 0.5);
@@ -2164,7 +2495,8 @@ export class CanvasRenderer {
   _drawLaunchBadge(ctx, sim, inputState) {
     const target = inputState.targetTower;
     const up = this.getScreenUpVector();
-    const offset = (target.radius || 38) + 32;
+    const uiScale = Math.min(1.55, this.getUiBadgeScale());
+    const offset = (target.radius || 38) + 34 * Math.min(1.25, uiScale);
     const bx = target.x + up.x * offset;
     const by = target.y + up.y * offset;
 
@@ -2188,17 +2520,18 @@ export class CanvasRenderer {
     ctx.save();
     ctx.translate(bx, by);
     if (this.cameraRot) ctx.rotate(-this.cameraRot);
+    ctx.scale(uiScale, uiScale);
 
     ctx.font = '800 15px "Space Grotesk", Arial, sans-serif';
     const textW = ctx.measureText(label).width;
-    const pillW = Math.max(54, textW + 22);
-    const pillH = 28;
+    const pillW = Math.max(56, textW + 22);
+    const pillH = 29;
 
-    ctx.fillStyle = 'rgba(8, 11, 22, 0.9)';
+    ctx.fillStyle = 'rgba(8, 11, 22, 0.92)';
     ctx.strokeStyle = accent;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 14);
+    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 14.5);
     ctx.fill();
     ctx.stroke();
 
@@ -2216,26 +2549,27 @@ export class CanvasRenderer {
       ? `▲ TIER ${nextTier === 3 ? 'III' : 'II'} · ${cost}`
       : `▲ ${cost}`;
     const bob = Math.sin(this.time * 5.2 + tower.id * 1.3) * 2.4;
-    const scale = isFocused
+    const uiScale = Math.min(1.62, this.getUiBadgeScale());
+    const pulseScale = isFocused
       ? 1.08 + Math.sin(this.time * 7.5) * 0.04
       : 1.0 + Math.sin(this.time * 5.2 + tower.id) * 0.025;
+    const totalScale = uiScale * pulseScale;
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
     if (this.cameraRot) ctx.rotate(-this.cameraRot);
     ctx.translate(0, bob);
-    ctx.scale(scale, scale);
+    ctx.scale(totalScale, totalScale);
     ctx.globalAlpha = dimmed ? 0.5 : 1;
 
     ctx.font = isFocused
-      ? '800 12.5px "Space Grotesk", Arial, sans-serif'
-      : '800 12px "Space Grotesk", Arial, sans-serif';
+      ? '800 13px "Space Grotesk", Arial, sans-serif'
+      : '800 12.5px "Space Grotesk", Arial, sans-serif';
     const textW = ctx.measureText(label).width;
-    const pillW = Math.max(isFocused ? 106 : 56, textW + 20);
-    const pillH = isFocused ? 28 : 24;
+    const pillW = Math.max(isFocused ? 112 : 60, textW + 20);
+    const pillH = isFocused ? 29 : 25;
     const rad = pillH * 0.5;
 
-    // Warm golden additive glow behind pill (brighter when focused)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.fillStyle = isFocused ? 'rgba(255, 225, 110, 0.38)' : 'rgba(255, 225, 110, 0.2)';
@@ -2244,14 +2578,12 @@ export class CanvasRenderer {
     ctx.fill();
     ctx.restore();
 
-    // Playful hard-edge Memphis ink offset shadow
     ctx.fillStyle = '#070912';
     ctx.beginPath();
     ctx.roundRect(-pillW * 0.5 + 2.5, -pillH * 0.5 + 2.5, pillW, pillH, rad);
     ctx.fill();
 
-    // High-contrast Memphis pill body (bright gold fill when focused, deep obsidian + gold rim otherwise)
-    ctx.fillStyle = isFocused ? '#FFF5A8' : 'rgba(12, 16, 30, 0.95)';
+    ctx.fillStyle = isFocused ? '#FFF5A8' : 'rgba(12, 16, 30, 0.96)';
     ctx.strokeStyle = isFocused ? '#070912' : '#FFF5A8';
     ctx.lineWidth = isFocused ? 2.2 : 2.0;
     ctx.beginPath();
@@ -2259,7 +2591,6 @@ export class CanvasRenderer {
     ctx.fill();
     ctx.stroke();
 
-    // Tiny Memphis geometric corner sparkle dot
     ctx.fillStyle = isFocused ? '#070912' : '#FFFFFF';
     ctx.beginPath();
     ctx.arc(pillW * 0.5 - 5.5, -pillH * 0.5 + 4.5, 1.8, 0, Math.PI * 2);

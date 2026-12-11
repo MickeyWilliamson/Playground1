@@ -453,7 +453,7 @@
           <div class="modal-header">
             <div class="guide-title-group">
               <span class="guide-badge">FIELD GUIDE</span>
-              <h2 id="guide-title">PRIMAL COLOR 2.1</h2>
+              <h2 id="guide-title">PRIMAL COLOR</h2>
             </div>
             <button id="btn-close-guide" class="icon-glass-btn icon-close-btn" type="button" aria-label="Close Field Guide">
               <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
@@ -469,14 +469,17 @@
           </div>
 
           <div class="guide-scroll">
-            <!-- 1. Tower Archetypes -->
+            <!-- 1. Tower Archetypes (All tinted dynamically in player's chosen primary color!) -->
             <div class="guide-section">
-              <div class="guide-sec-label">TOWER ARCHETYPES</div>
+              <div class="guide-sec-head">
+                <div class="guide-sec-label">TOWER ARCHETYPES</div>
+                <span class="guide-equality-note">All 3 colors play equally — shapes grant perks to whoever holds them.</span>
+              </div>
               <div class="guide-cards-3">
                 <div class="v-card">
                   <svg class="v-card-svg" viewBox="0 0 64 64" aria-hidden="true">
-                    <circle cx="32" cy="32" r="22" fill="#FF3347" stroke="#FFFFFF" stroke-width="2.5" />
-                    <circle cx="32" cy="32" r="11" fill="#070912" fill-opacity="0.82" stroke="#FF8A95" stroke-width="1.4" />
+                    <circle cx="32" cy="32" r="22" style="fill: var(--accent)" stroke="#FFFFFF" stroke-width="2.5" />
+                    <circle cx="32" cy="32" r="11" fill="#070912" fill-opacity="0.82" style="stroke: var(--accent-hi)" stroke-width="1.5" />
                     <text x="32" y="36" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800" font-family="Space Grotesk, sans-serif">14</text>
                   </svg>
                   <strong>FORGE</strong>
@@ -485,24 +488,24 @@
                 </div>
                 <div class="v-card">
                   <svg class="v-card-svg" viewBox="0 0 64 64" aria-hidden="true">
-                    <path d="M32 9 L55 50 L9 50 Z" fill="#FFD91A" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round" />
-                    <line x1="32" y1="8" x2="56" y2="14" stroke="#FFF5A8" stroke-width="2.6" stroke-linecap="round" />
+                    <path d="M32 9 L55 50 L9 50 Z" style="fill: var(--accent)" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round" />
+                    <line x1="32" y1="8" x2="56" y2="14" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
                     <circle cx="56" cy="14" r="3" fill="#FFFFFF" />
-                    <circle cx="32" cy="37" r="10" fill="#070912" fill-opacity="0.82" stroke="#FFF5A8" stroke-width="1.4" />
+                    <circle cx="32" cy="37" r="10" fill="#070912" fill-opacity="0.82" style="stroke: var(--accent-hi)" stroke-width="1.5" />
                     <text x="32" y="40.5" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="800" font-family="Space Grotesk, sans-serif">14</text>
                   </svg>
                   <strong>PRISM</strong>
-                  <span class="v-tag v-tag-yellow">LASER · +18% SPD</span>
+                  <span class="v-tag">LASER · +18% SPD</span>
                   <span class="v-sub">Auto-zapper · Fast launch</span>
                 </div>
                 <div class="v-card">
                   <svg class="v-card-svg" viewBox="0 0 64 64" aria-hidden="true">
-                    <polygon points="18,10 46,10 54,18 54,46 46,54 18,54 10,46 10,18" fill="#1A8CFF" stroke="#FFFFFF" stroke-width="2.5" />
-                    <circle cx="32" cy="32" r="11" fill="#070912" fill-opacity="0.82" stroke="#8FD1FF" stroke-width="1.4" />
+                    <polygon points="18,10 46,10 54,18 54,46 46,54 18,54 10,46 10,18" style="fill: var(--accent)" stroke="#FFFFFF" stroke-width="2.5" />
+                    <circle cx="32" cy="32" r="11" fill="#070912" fill-opacity="0.82" style="stroke: var(--accent-hi)" stroke-width="1.5" />
                     <text x="32" y="36" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800" font-family="Space Grotesk, sans-serif">20</text>
                   </svg>
                   <strong>BASTION</strong>
-                  <span class="v-tag v-tag-blue">ARMOR · HIGH CAP</span>
+                  <span class="v-tag">ARMOR · HIGH CAP</span>
                   <span class="v-sub">1/3 Shield · Huge reserve</span>
                 </div>
               </div>
@@ -514,7 +517,7 @@
               <div class="guide-cards-3">
                 <div class="v-card v-card-tier">
                   <svg class="v-card-svg" viewBox="0 0 72 72" aria-hidden="true">
-                    <circle cx="36" cy="38" r="18" fill="#FF3347" stroke="#FFFFFF" stroke-width="2.2" />
+                    <circle cx="36" cy="38" r="18" style="fill: var(--accent)" stroke="#FFFFFF" stroke-width="2.2" />
                     <rect x="21" y="5" width="30" height="15" rx="7.5" fill="#0D1224" stroke="#FFF5A8" stroke-width="1.8" />
                     <text x="36" y="15.5" text-anchor="middle" fill="#FFF5A8" font-size="8.5" font-weight="800" font-family="Space Grotesk, sans-serif">▲ 14</text>
                   </svg>
@@ -525,8 +528,8 @@
                   <svg class="v-card-svg" viewBox="0 0 72 72" aria-hidden="true">
                     <circle cx="36" cy="38" r="24" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-dasharray="5 5" />
                     <path d="M8 22 L12 26 L16 21 L20 25" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" />
-                    <polygon points="61,21 66,30 56,30" fill="none" stroke="#FF8A95" stroke-width="2" />
-                    <circle cx="36" cy="38" r="17" fill="#FF3347" stroke="#FFFFFF" stroke-width="2.2" />
+                    <polygon points="61,21 66,30 56,30" fill="none" style="stroke: var(--accent-hi)" stroke-width="2" />
+                    <circle cx="36" cy="38" r="17" style="fill: var(--accent)" stroke="#FFFFFF" stroke-width="2.2" />
                     <rect x="27" y="14" width="18" height="12" rx="4" fill="#FFFFFF" stroke="#070912" stroke-width="1.6" />
                     <text x="36" y="23" text-anchor="middle" fill="#070912" font-size="8.5" font-weight="800" font-family="Space Grotesk, sans-serif">II</text>
                   </svg>
@@ -539,7 +542,7 @@
                     <circle cx="36" cy="38" r="22" fill="none" stroke="#FFFFFF" stroke-width="3.6" stroke-dasharray="4 4" />
                     <rect x="10" y="47" width="6" height="6" transform="rotate(20 13 50)" fill="#FFF5A8" stroke="#070912" stroke-width="1.2" />
                     <polygon points="60,46 65,54 55,54" fill="#FFFFFF" stroke="#070912" stroke-width="1.2" />
-                    <circle cx="36" cy="38" r="16.5" fill="#FF3347" stroke="#FFF5A8" stroke-width="2.2" />
+                    <circle cx="36" cy="38" r="16.5" style="fill: var(--accent)" stroke="#FFF5A8" stroke-width="2.2" />
                     <rect x="21" y="12" width="30" height="13" rx="4.5" fill="#FFF5A8" stroke="#070912" stroke-width="1.6" />
                     <text x="36" y="21.5" text-anchor="middle" fill="#070912" font-size="8.2" font-weight="800" font-family="Space Grotesk, sans-serif">III ★</text>
                   </svg>
@@ -616,9 +619,9 @@
               </div>
 
               <div id="guide-controls-touch" class="ctrl-grid hidden">
-                <div class="ctrl-item"><kbd>Touch-Drag</kbd><span>Drag from your tower to target · Sweep to <strong>Chain</strong></span></div>
+                <div class="ctrl-item"><kbd>Touch-Drag</kbd><span>Drag from your tower toward target · Sweep to <strong>Chain</strong></span></div>
                 <div class="ctrl-item"><kbd>Tap → Tap</kbd><span>Tap your tower to select, then tap any target to send</span></div>
-                <div class="ctrl-item"><kbd>Drag Back</kbd><span>Return finger to start tower to <strong>Cancel</strong> cleanly</span></div>
+                <div class="ctrl-item"><kbd>Cancel</kbd><span>Drag back to start tower or lift in open space to <strong>Cancel</strong></span></div>
                 <div class="ctrl-item"><kbd>Tap ▲ / 2×Tap</kbd><span>Tap glowing <strong>▲ pill</strong> or double-tap tower to <strong>Upgrade</strong></span></div>
                 <div class="ctrl-item"><kbd>Hold / RALLY</kbd><span>Hold drag 0.55s on target or tap <strong>RALLY</strong> for auto-supply</span></div>
               </div>
@@ -687,16 +690,24 @@
 
           <div class="settings-list">
             <label class="setting-row" for="slider-volume">
-              <span>Master Audio</span>
+              <span>Game SFX Volume</span>
               <div class="slider-wrap">
-                <input id="slider-volume" type="range" min="0" max="100" value="50" />
-                <span id="label-volume" class="slider-val">50%</span>
+                <input id="slider-volume" type="range" min="0" max="100" value="55" />
+                <span id="label-volume" class="slider-val">55%</span>
+              </div>
+            </label>
+
+            <label class="setting-row" for="slider-ambient">
+              <span>Ambient Volume</span>
+              <div class="slider-wrap">
+                <input id="slider-ambient" type="range" min="0" max="100" value="45" />
+                <span id="label-ambient" class="slider-val">45%</span>
               </div>
             </label>
 
             <div class="setting-row">
-              <span>Ambient Pulse</span>
-              <button id="btn-music-toggle" class="toggle-pill active" type="button" aria-pressed="true">
+              <span>Haptic Feedback</span>
+              <button id="btn-haptics-toggle" class="toggle-pill active" type="button" aria-pressed="true">
                 ON
               </button>
             </div>

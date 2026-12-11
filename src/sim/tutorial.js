@@ -31,6 +31,20 @@ export const TUTORIAL_MAP = {
     // Tower 5: Rival Forge (Step 5 finale target)
     { x: 1320, y: 480, slot: 1, archetype: 'forge', startTroops: 14 },
   ],
+  portraitTowers: [
+    // Tower 0: Player starting Forge (bottom-left thumb zone)
+    { x: 265, y: 1300, slot: 0, archetype: 'forge', startTroops: 18 },
+    // Tower 1: Nearby neutral Forge (Step 1 target)
+    { x: 685, y: 1235, slot: null, archetype: 'forge', startTroops: 8 },
+    // Tower 2: Mid-left neutral Forge (Step 2 target)
+    { x: 270, y: 970, slot: null, archetype: 'forge', startTroops: 10 },
+    // Tower 3: Mid-right Prism Triangle
+    { x: 695, y: 925, slot: null, archetype: 'prism', startTroops: 8 },
+    // Tower 4: Upper-left Bastion Square
+    { x: 295, y: 660, slot: null, archetype: 'bastion', startTroops: 10 },
+    // Tower 5: Rival Forge (below Tutorial Step Card on all portrait phones)
+    { x: 655, y: 495, slot: 1, archetype: 'forge', startTroops: 14 },
+  ],
   obstacles: [],
 };
 
@@ -414,12 +428,12 @@ export class TutorialDirector {
       let instruction;
       if (!cancelDone && !captureDone) {
         instruction = isTouch
-          ? 'Drag out from your Forge and slide back onto it to cancel — then drag (or tap → tap) to capture the nearby neutral Forge.'
-          : 'Drag from your Forge and loop back onto it to cancel — then drag (or click → click) to capture the nearby neutral Forge.';
+          ? 'Touch & drag from your Forge, then slide back onto it (or drop in open space) to cancel — then swipe toward the neutral Forge until it locks.'
+          : 'Click & drag from your Forge and loop back onto it to cancel — then drag (or click → click) to capture the nearby neutral Forge.';
       } else if (cancelDone && !captureDone) {
         instruction = isTouch
-          ? 'Clean cancel! Now drag from your Forge (or tap it, then tap the target) to capture the nearby Forge.'
-          : 'Clean cancel! Now drag from your Forge (or click it, then click the target) to capture the nearby Forge.';
+          ? 'Clean cancel! Now swipe from your Forge toward the neutral Forge (or tap → tap) to capture it.'
+          : 'Clean cancel! Now drag from your Forge (or click → click) to capture the nearby Forge.';
       } else {
         instruction = isTouch
           ? 'Nice capture! Now try canceling: drag out from your Forge and slide back onto it.'
@@ -434,8 +448,8 @@ export class TutorialDirector {
         title: 'Attack & Cancel',
         instruction,
         subtip: isTouch
-          ? 'Sliding back onto your starting tower always aborts a wave cleanly.'
-          : 'Looping back onto your starting tower always aborts a wave cleanly.',
+          ? 'Returning to your starting tower or releasing in open space always cancels cleanly.'
+          : 'Looping back onto your starting tower always cancels a wave cleanly.',
         checks: [
           {
             label: isTouch ? 'Drag out & back to cancel' : 'Drag back to origin to cancel',

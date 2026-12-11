@@ -172,3 +172,57 @@ export function recordMatchResult({
     progress,
   };
 }
+
+export const SETTINGS_STORAGE_KEY = 'primal_color_settings_v2';
+
+const DEFAULT_SETTINGS = {
+  sfxVolume: 0.55,
+  ambientVolume: 0.45,
+  hapticsEnabled: true,
+  muted: false,
+};
+
+export function loadSettings() {
+  const storage = getStorage();
+  if (!storage) return { ...DEFAULT_SETTINGS };
+  try {
+    const raw = storage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_SETTINGS };
+    return {
+      sfxVolume:
+        typeof parsed.sfxVolume === 'number'
+          ? Math.max(0, Math.min(1, parsed.sfxVolume))
+          : DEFAULT_SETTINGS.sfxVolume,
+      ambientVolume:
+        typeof parsed.ambientVolume === 'number'
+          ? Math.max(0, Math.min(1, parsed.ambientVolume))
+          : DEFAULT_SETTINGS.ambientVolume,
+      hapticsEnabled:
+        typeof parsed.hapticsEnabled === 'boolean'
+          ? parsed.hapticsEnabled
+          : DEFAULT_SETTINGS.hapticsEnabled,
+      muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_SETTINGS.muted,
+    };
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(partial = {}) {
+  const next = {
+    ...loadSettings(),
+    ...partial,
+  };
+  const storage = getStorage();
+  if (storage) {
+    try {
+      storage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+  return next;
+}
+
