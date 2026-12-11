@@ -42,9 +42,13 @@ export class AIController {
     this.rng = rng;
     this.timers = {};
 
-    let offset = 0.65;
+    const grace =
+      typeof this.difficulty.openingGraceSec === 'number'
+        ? this.difficulty.openingGraceSec
+        : 0.65;
+    let offset = 0;
     for (const faction of Object.keys(cpuPersonalities)) {
-      this.timers[faction] = offset + rng() * 0.45;
+      this.timers[faction] = grace + offset + rng() * 0.45;
       offset += 0.35;
     }
   }
@@ -71,20 +75,52 @@ export class AIController {
     const personality = AI_PERSONALITIES[this.personalities[faction]] || AI_PERSONALITIES.balanced;
     const inOverdrive = (sim.momentum?.[faction]?.overdriveLeft || 0) > 0;
 
+    // Respect per-difficulty hesitation chance (gracefully skip this think cycle)
+    const hesitation = diff.hesitationChance || 0;
+    if (hesitation > 0 && this.rng() < hesitation) {
+      return;
+    }
+
     const myTowers = sim.towers.filter((t) => t.owner === faction);
     if (myTowers.length === 0) return;
 
     const counts = sim.getFactionSummary();
 
-    // Identify map leader among opponents for anti-kingmaking on Normal/Hard
-    let leaderFaction = null;
-    let leaderScore = -1;
+    // Anti-leader & underdog breathing-room power calculation (towers * 38 + troops)
+    const myInfo = counts[faction] || { towers: myTowers.length, troops: 0 };
+    const myPower = myInfo.towers * 38 + myInfo.troops;
+    const opponents = [];
     for (const [f, info] of Object.entries(counts)) {
       if (f === faction || f === 'neutral') continue;
-      const score = info.towers * 38 + info.troops;
-      if (score > leaderScore) {
-        leaderScore = score;
-        leaderFaction = f;
+      if (info.towers <= 0 && info.troops <= 0) continue;
+      opponents.push({
+        faction: f,
+        towers: info.towers,
+        troops: info.troops,
+        power: info.towers * 38 + info.troops,
+      });
+    }
+    opponents.sort((a, b) => b.power - a.power);
+
+    let leaderFaction = null;
+    let underdogFaction = null;
+    if (opponents.length > 0) {
+      const topOpp = opponents[0];
+      const secondPower = opponents.length > 1 ? opponents[1].power : myPower;
+      const baselinePower = Math.min(myPower, secondPower);
+      if (topOpp.power >= baselinePower + 22 && (topOpp.towers >= 2 || topOpp.power >= myPower + 26)) {
+        leaderFaction = topOpp.faction;
+      }
+
+      if (opponents.length >= 2) {
+        const trailing = opponents[opponents.length - 1];
+        const strongerRivalExists =
+          topOpp.faction !== trailing.faction &&
+          topOpp.power >= trailing.power + 24 &&
+          topOpp.towers >= 2;
+        if (trailing.towers <= 1 && strongerRivalExists) {
+          underdogFaction = trailing.faction;
+        }
       }
     }
 
@@ -103,15 +139,16 @@ export class AIController {
 
     const nonOwned = sim.towers.filter((t) => t.owner !== faction);
 
-    // 1. Safe-tower Tier Upgrading (Normal & Hard)
+    // 1. Safe-tower Tier Upgrading (All tiers, gated by upgradeChance & safety margin)
     if (diff.usesUpgrades && myTowers.length >= 2) {
       const upgradeCandidates = myTowers
         .filter((t) => {
           if (!sim.canUpgradeTower(faction, t.id)) return false;
           const enemyIn = incomingEnemy.get(t.id) || 0;
           if (enemyIn > 2) return false;
-          // Keep a compact safety margin above upgradeCost so AI upgrades naturally
-          const safeMargin = personality.id === 'defensive' ? 4 : 2;
+          // Easy keeps +6 margin so it never over-drains while still showing upgraded Memphis towers
+          const safeMargin =
+            diff.id === 'easy' ? 6 : personality.id === 'defensive' ? 4 : 2;
           return t.garrison >= t.upgradeCost + safeMargin;
         })
         .map((t) => {
@@ -136,7 +173,7 @@ export class AIController {
       }
     }
 
-    // 2. Hard AI Persistent Supply / Rally Line management
+    // 2. Persistent Supply / Rally Line management (All tiers, gated by rallyChance)
     if (diff.usesRallies && myTowers.length >= 3 && nonOwned.length > 0) {
       const frontDist = (t) =>
         Math.min(...nonOwned.map((o) => Math.hypot(o.x - t.x, o.y - t.y)));
@@ -170,7 +207,8 @@ export class AIController {
           )
           .sort((a, b) => frontDist(a) - frontDist(b));
 
-        if (frontAllies.length > 0 && this.rng() < 0.35) {
+        const rallyChance = typeof diff.rallyChance === 'number' ? diff.rallyChance : 0.35;
+        if (frontAllies.length > 0 && this.rng() < rallyChance) {
           sim.setRally(faction, donor.id, frontAllies[0].id);
         }
       }
@@ -343,7 +381,9 @@ export class AIController {
       } else {
         score *= personality.enemyBias;
         if (target.owner === leaderFaction) {
-          score += 26 * diff.leaderFocusWeight;
+          score += 26 * (diff.leaderFocusWeight || 0);
+        } else if (target.owner === underdogFaction) {
+          score -= 28 * (diff.underdogAvoidWeight || 0);
         }
       }
 

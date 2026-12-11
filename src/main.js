@@ -11,7 +11,13 @@ import {
 } from './config.js';
 import { MAPS } from './sim/maps.js';
 import { GameSim } from './sim/gameSim.js';
-import { loadProgress, recordMatchResult } from './sim/progress.js';
+import {
+  hasCompletedTutorial,
+  loadProgress,
+  markTutorialCompleted,
+  recordMatchResult,
+} from './sim/progress.js';
+import { TUTORIAL_MAP, TutorialDirector } from './sim/tutorial.js';
 import { PointerController } from './input/pointerController.js';
 import { ParticleSystem } from './render/particles.js';
 import { CanvasRenderer } from './render/canvasRenderer.js';
@@ -26,8 +32,16 @@ const state = {
   gameSpeed: 1,
   sendFraction: 0.5,
   rallyMode: false,
-  screen: 'start', // 'start' | 'playing' | 'paused' | 'gameover'
+  inputMode: 'mouse',
+  screen: 'start', // 'start' | 'playing' | 'paused' | 'gameover' | 'tutorial_done'
   settingsOpenedFrom: 'start',
+  guideOpenedFrom: 'start',
+  isTutorial: false,
+  tutorial: null,
+  tutorialState: null,
+  lastTutorialStepIndex: -1,
+  lastTutorialRenderSig: '',
+  tutorialGraduated: false,
   sim: null,
   accumulator: 0,
   lastFrameTime: 0,
@@ -61,9 +75,31 @@ const chipBlueEl = document.getElementById('chip-blue');
 const controlHintEl = document.getElementById('control-hint');
 const eventToastEl = document.getElementById('event-toast');
 
+// Interactive Tutorial DOM References
+const tutorialHudEl = document.getElementById('tutorial-hud');
+const tutStepBadgeEl = document.getElementById('tut-step-badge');
+const tutStepTitleEl = document.getElementById('tut-step-title');
+const tutStepInstructionEl = document.getElementById('tut-step-instruction');
+const tutChecklistEl = document.getElementById('tut-checklist');
+const btnTutSkip = document.getElementById('btn-tut-skip');
+const screenTutorialDoneEl = document.getElementById('screen-tutorial-done');
+const btnTutPlayClassic = document.getElementById('btn-tut-play-classic');
+const btnTutBackTitle = document.getElementById('btn-tut-back-title');
+
+// Screens & Modals
 const screenStartEl = document.getElementById('screen-start');
+const screenGuideEl = document.getElementById('screen-guide');
 const screenSettingsEl = document.getElementById('screen-settings');
 const screenGameoverEl = document.getElementById('screen-gameover');
+
+// Field Guide Modal Controls
+const guideInputToggleEl = document.getElementById('guide-input-toggle');
+const guideControlsMouseEl = document.getElementById('guide-controls-mouse');
+const guideControlsTouchEl = document.getElementById('guide-controls-touch');
+const btnCloseGuide = document.getElementById('btn-close-guide');
+const btnGuideGotit = document.getElementById('btn-guide-gotit');
+const btnGuideTutorial = document.getElementById('btn-guide-tutorial');
+const btnSettingsGuide = document.getElementById('btn-settings-guide');
 
 const colorPickerEl = document.getElementById('color-picker');
 const mapPickerEl = document.getElementById('map-picker');
@@ -72,6 +108,9 @@ const speedPickerEl = document.getElementById('speed-picker');
 const ratioPickerEl = document.getElementById('ratio-picker');
 
 const btnPlay = document.getElementById('btn-play');
+const btnTutorial = document.getElementById('btn-tutorial');
+const btnTitleGuide = document.getElementById('btn-title-guide');
+const btnHudGuide = document.getElementById('btn-hud-guide');
 const btnStartSettings = document.getElementById('btn-start-settings');
 const btnTitleMute = document.getElementById('btn-title-mute');
 const btnSpeed = document.getElementById('btn-speed');
@@ -117,27 +156,59 @@ const pointer = new PointerController(
       audio.unlock();
       audio.playSelectTick(chainCount, tower?.x, state.sim?.arenaWidth);
     },
-    onCancel: () => {
+    onCancel: (info) => {
       audio.playCancel();
+      if (state.isTutorial && state.tutorial) {
+        state.tutorial.notifyAction({ type: 'cancel', ...(info || {}) });
+        syncTutorialHud();
+      }
     },
-    onUpgrade: () => {
-      // Upgrade audio & particles are driven by sim 'upgrade' event
+    onUpgrade: (towerId) => {
+      if (state.isTutorial && state.tutorial) {
+        state.tutorial.notifyAction({ type: 'upgrade', towerId });
+        syncTutorialHud();
+      }
     },
-    onRallySet: () => {
+    onRallySet: (sources, targetId) => {
       if (state.rallyMode) {
         state.rallyMode = false;
         pointer.setRallyMode(false);
         updateRallyUI();
+      }
+      if (state.isTutorial && state.tutorial) {
+        state.tutorial.notifyAction({ type: 'rally_set', sources, targetId });
+        syncTutorialHud();
       }
     },
     onRatioChange: (frac) => {
       state.sendFraction = frac;
       updateRatioUI();
       audio.playUiClick();
+      if (state.isTutorial && state.tutorial) {
+        state.tutorial.notifyAction({ type: 'ratio_change', sendFraction: frac });
+        syncTutorialHud();
+      }
+    },
+    onWaveDispatched: (info) => {
+      if (state.isTutorial && state.tutorial) {
+        state.tutorial.notifyAction({ type: 'wave_dispatched', ...(info || {}) });
+        syncTutorialHud();
+      }
+    },
+    onInputModeChange: (mode) => {
+      state.inputMode = mode === 'touch' ? 'touch' : 'mouse';
+      updateControlHintText();
+      if (state.isTutorial && state.tutorial) {
+        state.tutorial.setInputMode(state.inputMode);
+        state.tutorialState = state.tutorial.getState();
+        syncTutorialHud();
+      }
     },
     getScreenUpVector: () => renderer.getScreenUpVector(),
   }
 );
+
+state.inputMode = typeof pointer.getInputMode === 'function' ? pointer.getInputMode() : 'mouse';
 
 function setAccentColor(faction) {
   const root = document.documentElement.style;
@@ -370,6 +441,210 @@ function createAttractSim() {
   state.sim = sim;
 }
 
+function updateTutorialCtaUI() {
+  if (!btnTutorial) return;
+  const needsAttn = !hasCompletedTutorial();
+  btnTutorial.classList.toggle('needs-attention', needsAttn);
+}
+
+function updateControlHintText() {
+  if (!controlHintEl) return;
+  if (state.inputMode === 'touch') {
+    controlHintEl.textContent =
+      'Drag or tap→tap to launch · Tap glowing ▲ pills to upgrade · Tap ? for Guide';
+  } else {
+    controlHintEl.textContent =
+      'Drag towers to launch · Click glowing ▲ pills to upgrade · Press ? for Guide';
+  }
+}
+
+function setGuideInputMode(mode) {
+  const safeMode = mode === 'touch' ? 'touch' : 'mouse';
+  if (guideControlsMouseEl) {
+    guideControlsMouseEl.classList.toggle('hidden', safeMode !== 'mouse');
+  }
+  if (guideControlsTouchEl) {
+    guideControlsTouchEl.classList.toggle('hidden', safeMode !== 'touch');
+  }
+  if (guideInputToggleEl) {
+    guideInputToggleEl.querySelectorAll('.mini-seg-btn').forEach((btn) => {
+      const active = btn.dataset.inputMode === safeMode;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+}
+
+function openGuide(from) {
+  audio.unlock();
+  audio.playUiClick();
+  if (from === 'settings') {
+    screenSettingsEl.classList.add('hidden');
+    state.guideOpenedFrom = state.settingsOpenedFrom;
+  } else {
+    state.guideOpenedFrom = from;
+    if (from === 'playing') {
+      state.screen = 'paused';
+      pointer.reset();
+      audio.setAmbientActive(false, 0);
+    }
+  }
+  const activeMode =
+    typeof pointer.getInputMode === 'function' ? pointer.getInputMode() : state.inputMode;
+  state.inputMode = activeMode;
+  setGuideInputMode(activeMode);
+
+  if (btnGuideTutorial) {
+    btnGuideTutorial.classList.toggle(
+      'hidden',
+      state.isTutorial && state.guideOpenedFrom === 'playing'
+    );
+  }
+  screenGuideEl.classList.remove('hidden');
+}
+
+function closeGuide() {
+  if (!screenGuideEl || screenGuideEl.classList.contains('hidden')) return;
+  audio.playUiClick();
+  screenGuideEl.classList.add('hidden');
+  if (state.guideOpenedFrom === 'playing') {
+    state.screen = 'playing';
+    state.lastFrameTime = performance.now();
+    audio.setAmbientActive(true, state.combatHeat);
+  }
+}
+
+function syncTutorialHud() {
+  if (!state.isTutorial || !state.tutorial || !tutorialHudEl) {
+    if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
+    return;
+  }
+
+  const ts = state.tutorial.getState();
+  state.tutorialState = ts;
+
+  if (!ts || !ts.active || ts.completed) {
+    tutorialHudEl.classList.add('hidden');
+    if (ts?.completed && !state.tutorialGraduated) {
+      showTutorialComplete();
+    }
+    return;
+  }
+
+  // Play a crisp chime whenever player advances to the next step
+  if (state.lastTutorialStepIndex >= 0 && ts.stepIndex > state.lastTutorialStepIndex) {
+    audio.playTutorialStepComplete();
+  }
+  state.lastTutorialStepIndex = ts.stepIndex;
+
+  const checksSig = (ts.checks || []).map((c) => `${c.done ? '1' : '0'}:${c.label}`).join('|');
+  const sig = `${ts.stepIndex}|${ts.inputMode}|${ts.title}|${ts.instruction}|${checksSig}`;
+  if (sig === state.lastTutorialRenderSig && !tutorialHudEl.classList.contains('hidden')) {
+    return;
+  }
+  state.lastTutorialRenderSig = sig;
+
+  tutorialHudEl.classList.remove('hidden');
+  if (tutStepBadgeEl) {
+    tutStepBadgeEl.textContent = `STEP ${ts.stepIndex + 1} / ${ts.totalSteps || 5}`;
+  }
+  if (tutStepTitleEl) {
+    tutStepTitleEl.textContent = ts.title || '';
+  }
+  if (tutStepInstructionEl) {
+    tutStepInstructionEl.textContent = ts.instruction || '';
+  }
+  if (tutChecklistEl) {
+    tutChecklistEl.innerHTML = '';
+    const checks = ts.checks || [];
+    for (let i = 0; i < checks.length; i++) {
+      const c = checks[i];
+      const pill = document.createElement('span');
+      pill.className = `tut-check-pill${c.done ? ' done' : ''}`;
+      pill.textContent = `${c.done ? '✓' : '○'} ${c.label}`;
+      tutChecklistEl.appendChild(pill);
+    }
+  }
+}
+
+function showTutorialComplete() {
+  if (state.tutorialGraduated) return;
+  state.tutorialGraduated = true;
+  state.screen = 'tutorial_done';
+  pointer.reset();
+  audio.setAmbientActive(false, 0);
+  audio.playVictory();
+  markTutorialCompleted();
+  updateTutorialCtaUI();
+
+  if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
+  controlHintEl.classList.add('hidden');
+  eventToastEl.classList.add('hidden');
+  renderer.setMode('gameover');
+
+  particles.spawnVictoryFireworks(
+    state.sim?.arenaWidth || 1600,
+    state.sim?.arenaHeight || 960,
+    COLORS[state.playerFaction]
+  );
+
+  if (screenTutorialDoneEl) {
+    screenTutorialDoneEl.classList.remove('hidden');
+  }
+}
+
+function startTutorial() {
+  audio.unlock();
+  audio.playUiClick();
+  particles.clear();
+  renderer.clearTransientVisuals();
+  pointer.reset();
+  state.rallyMode = false;
+  pointer.setRallyMode(false);
+  state.sendFraction = 0.5;
+  pointer.setSendFraction(0.5);
+
+  state.isTutorial = true;
+  state.tutorialGraduated = false;
+  state.lastTutorialStepIndex = 0;
+  state.lastTutorialRenderSig = '';
+  state.sim = new GameSim({
+    mapDef: TUTORIAL_MAP,
+    disableAi: true,
+    playerFaction: state.playerFaction,
+    difficulty: 'normal',
+  });
+  const mode =
+    typeof pointer.getInputMode === 'function' ? pointer.getInputMode() : state.inputMode;
+  state.inputMode = mode;
+  state.tutorial = new TutorialDirector(state.sim, { inputMode: mode });
+  state.tutorialState = state.tutorial.getState();
+
+  state.accumulator = 0;
+  state.combatHeat = 0;
+  state.fireworkTimer = 0;
+  state.screen = 'playing';
+
+  hudMapNameEl.textContent = TUTORIAL_MAP.name || 'Primal Bootcamp';
+  hudEl.classList.remove('hidden');
+  controlHintEl.classList.add('hidden');
+  eventToastEl.classList.add('hidden');
+  screenStartEl.classList.add('hidden');
+  screenGuideEl.classList.add('hidden');
+  screenSettingsEl.classList.add('hidden');
+  screenGameoverEl.classList.add('hidden');
+  screenTutorialDoneEl.classList.add('hidden');
+
+  updateColorSelectionUI();
+  updateRatioUI();
+  updateRallyUI();
+  syncTutorialHud();
+  renderer.setMode('playing');
+  renderer.resize();
+  audio.setAmbientActive(true, 0.12);
+  syncHud();
+}
+
 function startMatch() {
   audio.unlock();
   audio.playUiClick();
@@ -377,6 +652,12 @@ function startMatch() {
   renderer.clearTransientVisuals();
   pointer.reset();
   state.rallyMode = false;
+  state.isTutorial = false;
+  state.tutorial = null;
+  state.tutorialState = null;
+  state.tutorialGraduated = false;
+  state.lastTutorialStepIndex = -1;
+  state.lastTutorialRenderSig = '';
   pointer.setRallyMode(false);
   pointer.setSendFraction(state.sendFraction);
 
@@ -392,10 +673,14 @@ function startMatch() {
 
   hudMapNameEl.textContent = state.sim.mapDef.name;
   hudEl.classList.remove('hidden');
+  if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
   screenStartEl.classList.add('hidden');
+  screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
+  if (screenTutorialDoneEl) screenTutorialDoneEl.classList.add('hidden');
 
+  updateControlHintText();
   if (!state.hintDismissed) {
     controlHintEl.classList.remove('hidden');
     controlHintEl.style.opacity = '1';
@@ -415,14 +700,24 @@ function startMatch() {
 function openStartScreen() {
   pointer.reset();
   state.rallyMode = false;
+  state.isTutorial = false;
+  state.tutorial = null;
+  state.tutorialState = null;
+  state.tutorialGraduated = false;
+  state.lastTutorialStepIndex = -1;
+  state.lastTutorialRenderSig = '';
   state.screen = 'start';
   audio.setAmbientActive(false, 0);
   hudEl.classList.add('hidden');
+  if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
   controlHintEl.classList.add('hidden');
   eventToastEl.classList.add('hidden');
+  screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
+  if (screenTutorialDoneEl) screenTutorialDoneEl.classList.add('hidden');
   screenStartEl.classList.remove('hidden');
+  updateTutorialCtaUI();
   buildMapPicker();
   createAttractSim();
   renderer.resize();
@@ -549,13 +844,14 @@ function syncHud() {
   chipYellowEl.classList.toggle('eliminated', summary.yellow.towers === 0 && y === 0);
   chipBlueEl.classList.toggle('eliminated', summary.blue.towers === 0 && b === 0);
 
-  // Sync Prism Momentum / Overdrive Meter
+  // Sync Prism Momentum / Overdrive Meter (crystal-clear active buff copy)
   const pm = state.sim.momentum?.[state.playerFaction];
   if (pm) {
+    const odDur = SIM_CONFIG.overdriveDuration || 6.5;
     if (pm.overdriveLeft > 0) {
-      const pct = Math.max(0, Math.min(100, (pm.overdriveLeft / 6.0) * 100));
+      const pct = Math.max(0, Math.min(100, (pm.overdriveLeft / odDur) * 100));
       momentumFillEl.style.width = `${pct}%`;
-      momentumLabelEl.textContent = `OVERDRIVE ${pm.overdriveLeft.toFixed(1)}s`;
+      momentumLabelEl.textContent = `OVERDRIVE · +28% SPAWN (${pm.overdriveLeft.toFixed(1)}s)`;
       momentumWrapEl.classList.add('overdrive');
     } else {
       const val = Math.max(0, Math.min(100, Math.round(pm.value || 0)));
@@ -565,8 +861,9 @@ function syncHud() {
     }
   }
 
-  // Auto-dismiss first-wave control hint after first command
+  // Auto-dismiss first-wave control hint after first command (outside tutorial)
   if (
+    !state.isTutorial &&
     !state.hintDismissed &&
     ((state.sim.stats.wavesSentByPlayer || 0) > 0 || (state.sim.stats.upgradesByPlayer || 0) > 0) &&
     !controlHintEl.classList.contains('hidden')
@@ -598,15 +895,19 @@ function handleMatchEvents(events) {
       }
     } else if (ev.type === 'overdrive_start') {
       renderer.addShake(ev.faction === state.playerFaction ? 0.55 : 0.25);
-      if (ev.faction === state.playerFaction) {
-        showToast('PRISM OVERDRIVE!', COLORS[ev.faction]);
-      } else {
-        showToast(`${FACTION_LABELS[ev.faction]} OVERDRIVE!`, COLORS[ev.faction]);
+      if (!state.isTutorial) {
+        if (ev.faction === state.playerFaction) {
+          showToast('OVERDRIVE · +28% SPAWN!', COLORS[ev.faction]);
+        } else {
+          showToast(`${FACTION_LABELS[ev.faction]} OVERDRIVE!`, COLORS[ev.faction]);
+        }
       }
     } else if (ev.type === 'eliminated' && ev.faction !== state.playerFaction) {
       renderer.addShake(0.58);
-      showToast(`${FACTION_LABELS[ev.faction]} Eliminated!`, COLORS[ev.faction]);
-    } else if (ev.type === 'game_over') {
+      if (!state.isTutorial) {
+        showToast(`${FACTION_LABELS[ev.faction]} Eliminated!`, COLORS[ev.faction]);
+      }
+    } else if (ev.type === 'game_over' && !state.isTutorial) {
       showGameOver();
     }
   }
@@ -652,6 +953,10 @@ ratioPickerEl.querySelectorAll('.ratio-btn').forEach((btn) => {
     state.sendFraction = Number(btn.dataset.ratio) || 0.5;
     pointer.setSendFraction(state.sendFraction);
     updateRatioUI();
+    if (state.isTutorial && state.tutorial) {
+      state.tutorial.notifyAction({ type: 'ratio_change', sendFraction: state.sendFraction });
+      syncTutorialHud();
+    }
   });
 });
 
@@ -669,11 +974,64 @@ btnSelectAll.addEventListener('click', () => {
 });
 
 btnPlay.addEventListener('click', startMatch);
+if (btnTutorial) btnTutorial.addEventListener('click', startTutorial);
+if (btnTitleGuide) btnTitleGuide.addEventListener('click', () => openGuide('start'));
+if (btnHudGuide) btnHudGuide.addEventListener('click', () => openGuide('playing'));
+if (btnSettingsGuide) btnSettingsGuide.addEventListener('click', () => openGuide('settings'));
+if (btnCloseGuide) btnCloseGuide.addEventListener('click', closeGuide);
+if (btnGuideGotit) btnGuideGotit.addEventListener('click', closeGuide);
+if (btnGuideTutorial) btnGuideTutorial.addEventListener('click', startTutorial);
+
+if (guideInputToggleEl) {
+  guideInputToggleEl.querySelectorAll('.mini-seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      setGuideInputMode(btn.dataset.inputMode);
+    });
+  });
+}
+
+if (screenGuideEl) {
+  screenGuideEl.addEventListener('click', (e) => {
+    if (e.target === screenGuideEl) {
+      closeGuide();
+    }
+  });
+}
+
+if (btnTutSkip) {
+  btnTutSkip.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    if (state.tutorial) state.tutorial.skip();
+    openStartScreen();
+  });
+}
+
+if (btnTutPlayClassic) {
+  btnTutPlayClassic.addEventListener('click', () => {
+    state.mapId = MAPS[0].id;
+    startMatch();
+  });
+}
+
+if (btnTutBackTitle) {
+  btnTutBackTitle.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    openStartScreen();
+  });
+}
+
 btnStartSettings.addEventListener('click', () => openSettings('start'));
 btnPause.addEventListener('click', () => openSettings('playing'));
 btnCloseSettings.addEventListener('click', closeSettings);
 btnResume.addEventListener('click', closeSettings);
-btnRestartMatch.addEventListener('click', startMatch);
+btnRestartMatch.addEventListener('click', () => {
+  if (state.isTutorial) startTutorial();
+  else startMatch();
+});
 btnBackSetup.addEventListener('click', openStartScreen);
 btnRematch.addEventListener('click', startMatch);
 btnGameoverSetup.addEventListener('click', openStartScreen);
@@ -737,8 +1095,12 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  // Escape ALWAYS closes Settings modal (from BOTH Start screen & active match — QA P2 fix)
+  // Escape ALWAYS closes Guide or Settings modal cleanly (from Start screen OR active match)
   if (e.key === 'Escape') {
+    if (screenGuideEl && !screenGuideEl.classList.contains('hidden')) {
+      closeGuide();
+      return;
+    }
     if (!screenSettingsEl.classList.contains('hidden')) {
       closeSettings();
       return;
@@ -749,9 +1111,30 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
+  // '?' or 'H' toggles Field Guide cleanly from Title Screen or active match
+  if (e.key === '?' || e.key === 'h' || e.key === 'H') {
+    if (screenGuideEl && !screenGuideEl.classList.contains('hidden')) {
+      closeGuide();
+      return;
+    }
+    if (state.screen === 'start') {
+      openGuide('start');
+      return;
+    }
+    if (state.screen === 'playing') {
+      openGuide('playing');
+      return;
+    }
+  }
+
   if (e.key === 'p' || e.key === 'P') {
-    if (!screenSettingsEl.classList.contains('hidden')) closeSettings();
-    else if (state.screen === 'playing') openSettings('playing');
+    if (screenGuideEl && !screenGuideEl.classList.contains('hidden')) {
+      closeGuide();
+    } else if (!screenSettingsEl.classList.contains('hidden')) {
+      closeSettings();
+    } else if (state.screen === 'playing') {
+      openSettings('playing');
+    }
     return;
   }
 
@@ -769,11 +1152,19 @@ window.addEventListener('keydown', (e) => {
     pointer.setSendFraction(0.75);
     updateRatioUI();
     audio.playUiClick();
+    if (state.isTutorial && state.tutorial) {
+      state.tutorial.notifyAction({ type: 'ratio_change', sendFraction: 0.75 });
+      syncTutorialHud();
+    }
   } else if (e.key === '3') {
     state.sendFraction = 1.0;
     pointer.setSendFraction(1.0);
     updateRatioUI();
     audio.playUiClick();
+    if (state.isTutorial && state.tutorial) {
+      state.tutorial.notifyAction({ type: 'ratio_change', sendFraction: 1.0 });
+      syncTutorialHud();
+    }
   } else if (e.key === 'a' || e.key === 'A') {
     pointer.selectAllFriendly();
   } else if (e.key === 'u' || e.key === 'U') {
@@ -786,7 +1177,8 @@ window.addEventListener('keydown', (e) => {
     audio.playUiClick();
   } else if (e.key === 'R' && e.shiftKey) {
     // Require Shift+R so accidental bare 'r' press never nukes a match (QA P2 fix)
-    startMatch();
+    if (state.isTutorial) startTutorial();
+    else startMatch();
   }
 });
 
@@ -818,6 +1210,14 @@ function frame(now) {
       if (events.length > 0) {
         handleMatchEvents(events);
       }
+
+      if (state.isTutorial && state.tutorial && state.screen === 'playing') {
+        state.tutorialState = state.tutorial.step(fixedDt, events);
+      }
+    }
+
+    if (state.isTutorial && state.tutorial && state.screen === 'playing') {
+      syncTutorialHud();
     }
 
     state.combatHeat = Math.max(0, state.combatHeat - rawDt * 0.22);
@@ -846,15 +1246,15 @@ function frame(now) {
       }
     }
     particles.step(rawDt);
-  } else if (state.screen === 'gameover') {
+  } else if (state.screen === 'gameover' || state.screen === 'tutorial_done') {
     particles.step(rawDt);
-    if (state.sim?.status === 'victory') {
+    if (state.screen === 'tutorial_done' || state.sim?.status === 'victory') {
       state.fireworkTimer += rawDt;
       if (state.fireworkTimer >= 0.78) {
         state.fireworkTimer = 0;
         particles.spawnVictoryFireworks(
-          state.sim.arenaWidth || 1600,
-          state.sim.arenaHeight || 960,
+          state.sim?.arenaWidth || 1600,
+          state.sim?.arenaHeight || 960,
           COLORS[state.playerFaction]
         );
       }
@@ -868,12 +1268,16 @@ function frame(now) {
         : pointer.getDragVisualState()
       : null;
 
-  renderer.render(state.sim, inputState, rawDt);
+  renderer.render(state.sim, inputState, rawDt, {
+    tutorialState: state.isTutorial && state.screen === 'playing' ? state.tutorialState : null,
+  });
   requestAnimationFrame(frame);
 }
 
 // Initialize
 buildMapPicker();
+updateTutorialCtaUI();
+updateControlHintText();
 updateColorSelectionUI();
 updateDifficultySelectionUI();
 updateSpeedUI();

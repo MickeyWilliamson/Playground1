@@ -9,7 +9,15 @@
  * - Per-tower spring squash-and-stretch recoil & trauma-squared micro screen-shake
  */
 
-import { COLORS, FACTION_COLORS, SIM_CONFIG, getMixColor } from '../config.js';
+import {
+  COLORS,
+  FACTION_COLORS,
+  RESONANCE_ZONES,
+  SIM_CONFIG,
+  TOWER_ARCHETYPES,
+  getMixColor,
+} from '../config.js';
+import { getUpgradePillPos } from '../input/pointerController.js';
 
 const FALLBACK_RAMPS = {
   red: { core: '#FF3347', hi: '#FF8A95', deep: '#9E0B22', glow: 'rgba(255, 51, 71, 0.44)' },
@@ -24,8 +32,14 @@ const FALLBACK_RAMPS = {
 
 const ZONE_META = {
   orange: { title: 'SOLAR SURGE', sub: '+45% SPEED' },
-  green: { title: 'VERDANT WARD', sub: '+33% SHIELD' },
-  purple: { title: 'VOID VORTEX', sub: 'SIPHON' },
+  green: { title: 'VERDANT WARD', sub: 'SHIELD 1/3 · +25% SPAWN' },
+  purple: { title: 'VOID VORTEX', sub: '-22% SLOW · +1 SIPHON' },
+};
+
+const ARCHETYPE_ROLE_FALLBACKS = {
+  forge: 'BALANCED',
+  prism: 'LASER · +18% SPD',
+  bastion: 'ARMOR · HIGH CAP',
 };
 
 // Deterministic ambient kinetic Memphis motifs distributed across extended widescreen space
@@ -218,8 +232,9 @@ export class CanvasRenderer {
     };
   }
 
-  render(sim, inputState, dt) {
+  render(sim, inputState, dt, opts = null) {
     const safeDt = Math.min(0.05, Math.max(0, dt || 0.016));
+    const tutorialState = opts?.tutorialState || null;
     this.time += safeDt;
     this.frameCounter++;
 
@@ -283,7 +298,12 @@ export class CanvasRenderer {
       // LAYER 4 — Persistent Supply/Rally Lines & Interactive Command Vectors
       this._drawLayer4RoutesAndVectors(ctx, sim, inputState);
 
-      // LAYER 5 — Sculpted Multi-Layered Geometric Towers (Archetypes + Tier 1/2/3 + Juice)
+      // LAYER 4.5 — Interactive Tutorial Memphis Highlight Rings (under tower silhouettes)
+      if (tutorialState && !tutorialState.completed) {
+        this._drawTutorialHighlights(ctx, sim, tutorialState);
+      }
+
+      // LAYER 5 — Sculpted Multi-Layered Geometric Towers (Archetypes + Bold Memphis Tier II/III)
       this._drawLayer5Towers(ctx, sim, inputState, safeDt);
 
       // LAYER 6 — Expressive Troops with Tapered Comet Trails & Prism Laser Beams
@@ -292,8 +312,8 @@ export class CanvasRenderer {
       // LAYER 7 — Particles, Velocity Sparks & Shockwaves
       this.particles.render(ctx);
 
-      // LAYER 8 — Upright Battle Callouts, Launch Preview Badge & Floating Upgrade Pill
-      this._drawLayer8WorldUI(ctx, sim, inputState);
+      // LAYER 8 — Upright Battle Callouts, Archetype Micro-Tag, Launch Preview & Upgrade Pills
+      this._drawLayer8WorldUI(ctx, sim, inputState, tutorialState);
     }
 
     ctx.restore();
@@ -568,20 +588,46 @@ export class CanvasRenderer {
     ctx.arc(0, 0, r + 5, -Math.PI * 0.5, -Math.PI * 0.5 + lifeRatio * Math.PI * 2);
     ctx.stroke();
 
-    // Subtle upright miniature badge at lower edge
+    // Camera-upright bold zone name + crisp functional effect pill
     const meta = ZONE_META[z.type];
-    if (meta) {
+    const zoneCfg = RESONANCE_ZONES?.[z.type];
+    const title = z.shortLabel || zoneCfg?.shortLabel || meta?.title;
+    const effect = zoneCfg?.effectLabel || meta?.sub;
+    if (title) {
       ctx.save();
       if (this.cameraRot) ctx.rotate(-this.cameraRot);
-      ctx.globalAlpha = 0.82 * fade;
-      ctx.font = '800 11px "Space Grotesk", Arial, sans-serif';
+      ctx.globalAlpha = 0.94 * fade;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(4, 6, 14, 0.88)';
-      ctx.strokeText(meta.title, 0, r - 18);
+
+      const titleY = r - 36;
+      ctx.font = '800 12px "Space Grotesk", Arial, sans-serif';
+      ctx.lineWidth = 4;
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(4, 6, 14, 0.92)';
+      ctx.strokeText(title, 0, titleY);
       ctx.fillStyle = ramp.hi;
-      ctx.fillText(meta.title, 0, r - 18);
+      ctx.fillText(title, 0, titleY);
+
+      if (effect) {
+        const pillY = r - 16;
+        ctx.font = '800 10.5px "Space Grotesk", Arial, sans-serif';
+        const tw = ctx.measureText(effect).width;
+        const pw = Math.max(76, tw + 16);
+        const ph = 20;
+
+        // Crisp dark contrast pill with vibrant zone-color border
+        ctx.fillStyle = 'rgba(5, 8, 18, 0.9)';
+        ctx.strokeStyle = ramp.core;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.roundRect(-pw * 0.5, pillY - ph * 0.5, pw, ph, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillText(effect, 0, pillY + 0.5);
+      }
       ctx.restore();
     }
 
@@ -987,45 +1033,203 @@ export class CanvasRenderer {
         ctx.restore();
       }
 
-      // 5D. Tier 2 / Tier 3 outer kinetic geometric evolution rings
-      if (tier >= 2) {
+      // 5D. Bold Memphis Geometric Accents for Tier 2 & Tier 3 Upgraded Towers
+      if (tier === 2) {
+        // Tier 2: Contrasting black-and-white polka-dot & bold dashed Memphis collar
+        const collarR = baseR * tierScale + 9.5;
         ctx.save();
-        ctx.rotate(this.time * (tier === 3 ? 0.72 : 0.45));
-        ctx.globalAlpha = 0.65;
-        ctx.strokeStyle = ramp.hi;
-        ctx.lineWidth = 2;
-        const evoR = baseR * tierScale + 8.5;
-        ctx.setLineDash(tier === 3 ? [16, 8] : [10, 14]);
+        ctx.rotate(this.time * 0.42);
+
+        // Bold dark ink backing collar for razor-sharp contrast
+        ctx.strokeStyle = '#070912';
+        ctx.lineWidth = 6.5;
         ctx.beginPath();
-        ctx.arc(0, 0, evoR, 0, Math.PI * 2);
+        ctx.arc(0, 0, collarR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crisp high-contrast white dashed Memphis band
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 3.2;
+        ctx.setLineDash([8, 9]);
+        ctx.beginPath();
+        ctx.arc(0, 0, collarR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Orbiting glowing vertex nodes
-        const nodeCount = tier === 3 ? 3 : 2;
-        ctx.fillStyle = '#FFF5A8';
-        for (let n = 0; n < nodeCount; n++) {
-          const a = (n * Math.PI * 2) / nodeCount;
+        // Contrasting polka-dot pips around collar
+        const dotCount = 8;
+        for (let d = 0; d < dotCount; d++) {
+          const a = (d * Math.PI * 2) / dotCount + 0.22;
+          const dx = Math.cos(a) * collarR;
+          const dy = Math.sin(a) * collarR;
+          ctx.fillStyle = d % 2 === 0 ? '#FFFFFF' : '#070912';
+          ctx.strokeStyle = d % 2 === 0 ? '#070912' : '#FFFFFF';
+          ctx.lineWidth = 1.6;
           ctx.beginPath();
-          ctx.arc(Math.cos(a) * evoR, Math.sin(a) * evoR, 3.2, 0, Math.PI * 2);
+          ctx.arc(dx, dy, 2.7, 0, Math.PI * 2);
           ctx.fill();
+          ctx.stroke();
         }
         ctx.restore();
-      }
 
-      if (tier >= 3) {
-        // Tier 3 Apex counter-rotating golden inner shimmer ring
+        // 3 chunky floating Memphis micro-shapes orbiting gently around the rim:
+        // (0) bold zigzag squiggle, (1) crisp hollow triangle, (2) chunky pill dash
+        const shapeOrbitR = baseR * tierScale + 20;
+        const baseOrbitAngle = this.time * 0.52 + t.id * 0.9;
+        for (let s = 0; s < 3; s++) {
+          const a = baseOrbitAngle + (s * Math.PI * 2) / 3;
+          const sx = Math.cos(a) * shapeOrbitR;
+          const sy = Math.sin(a) * shapeOrbitR;
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(a + Math.PI * 0.5 + Math.sin(this.time * 2.2 + s) * 0.22);
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+
+          if (s === 0) {
+            // Bold zigzag squiggle
+            ctx.beginPath();
+            ctx.moveTo(-7.5, -2.5);
+            ctx.lineTo(-2.5, 3);
+            ctx.lineTo(2.5, -3);
+            ctx.lineTo(7.5, 2.5);
+            ctx.strokeStyle = '#070912';
+            ctx.lineWidth = 5.4;
+            ctx.stroke();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+          } else if (s === 1) {
+            // Crisp hollow Memphis triangle
+            ctx.beginPath();
+            ctx.moveTo(0, -6.5);
+            ctx.lineTo(6.2, 4.8);
+            ctx.lineTo(-6.2, 4.8);
+            ctx.closePath();
+            ctx.strokeStyle = '#070912';
+            ctx.lineWidth = 5.2;
+            ctx.stroke();
+            ctx.strokeStyle = ramp.hi;
+            ctx.lineWidth = 2.4;
+            ctx.stroke();
+          } else {
+            // Chunky pill dash
+            ctx.beginPath();
+            ctx.moveTo(-6.2, 0);
+            ctx.lineTo(6.2, 0);
+            ctx.strokeStyle = '#070912';
+            ctx.lineWidth = 7.2;
+            ctx.stroke();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 3.8;
+            ctx.stroke();
+            ctx.strokeStyle = ramp.hi;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+      } else if (tier >= 3) {
+        // Tier 3 (MAX — Memphis Kinetic Crown):
+        // 1. Animated zigzag starburst spikes pulsing subtly around perimeter
+        const haloR = baseR * tierScale + 10.5;
+        const spikeCount = 14;
+        const spikePulse = Math.sin(this.time * 4.5 + t.id) * 2.2;
         ctx.save();
-        ctx.rotate(-this.time * 0.55);
-        ctx.globalAlpha = 0.48;
+        ctx.rotate(-this.time * 0.34);
+        ctx.beginPath();
+        for (let k = 0; k < spikeCount * 2; k++) {
+          const a = (k * Math.PI) / spikeCount;
+          const rad = k % 2 === 0 ? haloR + 10.5 + spikePulse : haloR + 3.2;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#070912';
+        ctx.lineWidth = 4.6;
+        ctx.stroke();
+        ctx.strokeStyle = '#FFF5A8';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        ctx.restore();
+
+        // 2. Bold alternating striped / checkerboard Memphis outer halo ring
+        const segs = 16;
+        const segSpan = (Math.PI * 2) / segs;
+        ctx.save();
+        ctx.rotate(this.time * 0.56);
+        for (let k = 0; k < segs; k++) {
+          const a0 = k * segSpan;
+          const a1 = a0 + segSpan + 0.015;
+          ctx.strokeStyle = k % 2 === 0 ? '#FFFFFF' : '#070912';
+          ctx.lineWidth = 5.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, haloR, a0, a1);
+          ctx.stroke();
+        }
+        // Crisp outer hairline + warm gold inner trim
+        ctx.strokeStyle = '#070912';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR + 3.1, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.strokeStyle = '#FFF5A8';
         ctx.lineWidth = 1.6;
-        ctx.setLineDash([6, 12]);
         ctx.beginPath();
-        ctx.arc(0, 0, baseR * tierScale + 13.5, 0, Math.PI * 2);
+        ctx.arc(0, 0, haloR - 3.2, 0, Math.PI * 2);
         ctx.stroke();
-        ctx.setLineDash([]);
         ctx.restore();
+
+        // 3. Orbiting Memphis geometric confetti shapes (mini triangles, tilted squares, diamonds)
+        const confOrbitR = baseR * tierScale + 25.5;
+        const confAngle0 = this.time * 0.68 + t.id * 1.1;
+        const confColors = ['#FFFFFF', ramp.hi, ramp.core];
+        for (let c = 0; c < 6; c++) {
+          const a = confAngle0 + (c * Math.PI * 2) / 6;
+          const cx = Math.cos(a) * confOrbitR;
+          const cy = Math.sin(a) * confOrbitR;
+          const fill = confColors[c % 3];
+          const shapeType = c % 3;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(this.time * (c % 2 === 0 ? 1.8 : -1.5) + c);
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = '#070912';
+          ctx.lineWidth = 2.0;
+          ctx.lineJoin = 'round';
+
+          if (shapeType === 0) {
+            // Mini Memphis triangle
+            ctx.beginPath();
+            ctx.moveTo(0, -5.8);
+            ctx.lineTo(5.4, 4.4);
+            ctx.lineTo(-5.4, 4.4);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          } else if (shapeType === 1) {
+            // Tilted geometric square
+            ctx.beginPath();
+            ctx.rect(-4.2, -4.2, 8.4, 8.4);
+            ctx.fill();
+            ctx.stroke();
+          } else {
+            // Crisp diamond
+            ctx.beginPath();
+            ctx.moveTo(0, -6.2);
+            ctx.lineTo(4.6, 0);
+            ctx.lineTo(0, 6.2);
+            ctx.lineTo(-4.6, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       }
 
       // 5E. Liquid radial spawn progress arc (with bright leading spark dot)
@@ -1178,26 +1382,12 @@ export class CanvasRenderer {
 
       ctx.restore(); // end squash/stretch scale
 
-      // 5G. Tier crown pips along lower rim (Tier 2: ••, Tier 3: •••)
-      if (tier >= 2) {
-        const pipY = baseR * tierScale - 5;
-        const spacing = 8;
-        const startX = -((tier - 1) * spacing) * 0.5;
-        for (let p = 0; p < tier; p++) {
-          ctx.fillStyle = '#FFF5A8';
-          ctx.strokeStyle = 'rgba(5, 7, 15, 0.9)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(startX + p * spacing, pipY, 3.1, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-
-      // 5H. Soft-cap indicator diamond when at/above spawn cap
+      // 5H. Soft-cap indicator diamond tucked neatly at lower rim when at/above spawn cap
       if (t.owner !== 'neutral' && t.garrison >= softCap) {
-        const capY = -(baseR * tierScale) - 1;
+        const capY = baseR * tierScale + 2;
         ctx.fillStyle = COLORS.white;
+        ctx.strokeStyle = '#070912';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(0, capY - 4.5);
         ctx.lineTo(4.5, capY);
@@ -1205,25 +1395,7 @@ export class CanvasRenderer {
         ctx.lineTo(-4.5, capY);
         ctx.closePath();
         ctx.fill();
-      }
-
-      // 5I. Glinting upward upgrade-ready chevron (▲) on eligible friendly towers
-      if (t.owner === sim.playerFaction && t.canUpgrade && !inputState?.isDragging) {
-        const bob = Math.sin(this.time * 5.5 + t.id) * 2.5;
-        const uy = -(baseR * tierScale) - 14 + bob;
-        ctx.save();
-        ctx.globalAlpha = 0.82 + Math.sin(this.time * 6) * 0.18;
-        ctx.fillStyle = '#FFF5A8';
-        ctx.strokeStyle = 'rgba(5, 7, 15, 0.9)';
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(0, uy - 6);
-        ctx.lineTo(6.5, uy + 4);
-        ctx.lineTo(-6.5, uy + 4);
-        ctx.closePath();
-        ctx.fill();
         ctx.stroke();
-        ctx.restore();
       }
 
       ctx.restore();
@@ -1396,27 +1568,487 @@ export class CanvasRenderer {
   }
 
   /* =========================================================================
-     LAYER 8 — UPRIGHT CALLOUTS, LAUNCH COUNT BADGE & FLOATING UPGRADE PILL
+     LAYER 4.5 — TUTORIAL MEMPHIS HIGHLIGHT RINGS
      ========================================================================= */
-  _drawLayer8WorldUI(ctx, sim, inputState) {
+  _drawTutorialHighlights(ctx, sim, tutorialState) {
+    const ids = tutorialState?.highlightTowerIds;
+    if (!ids || ids.length === 0) return;
+
+    const pulse = Math.sin(this.time * 5.2);
+    for (let i = 0; i < ids.length; i++) {
+      const t = sim.towersById.get(ids[i]);
+      if (!t) continue;
+      const baseR = (t.radius || SIM_CONFIG.towerRadius || 38) * (t.tier === 3 ? 1.1 : t.tier === 2 ? 1.05 : 1.0);
+      const ringR = baseR + 22 + pulse * 4;
+
+      // Soft warm gold additive halo
+      this._drawGlow(ctx, 'yellow', t.x, t.y, ringR * 1.45, 0.24 + pulse * 0.06);
+
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      ctx.rotate(this.time * 0.85);
+
+      // Bold contrasting ink + Memphis dashed ring
+      ctx.strokeStyle = '#070912';
+      ctx.lineWidth = 6.2;
+      ctx.setLineDash([12, 10]);
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FFF5A8';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 4 crisp Memphis corner ticks pulsing outward
+      const tickInner = ringR + 5;
+      const tickOuter = ringR + 13 + pulse * 2.5;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 4; k++) {
+        const a = (k * Math.PI) / 2 + Math.PI * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * tickInner, Math.sin(a) * tickInner);
+        ctx.lineTo(Math.cos(a) * tickOuter, Math.sin(a) * tickOuter);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  /* =========================================================================
+     TUTORIAL DIRECTIONAL GUIDE ARROW (DRAG / CANCEL / CHAIN / RALLY)
+     ========================================================================= */
+  _drawTutorialGuideArrow(ctx, sim, tutorialState) {
+    const arrow = tutorialState?.guideArrow;
+    if (!arrow || arrow.fromId == null) return;
+    const fromT = sim.towersById.get(arrow.fromId);
+    if (!fromT) return;
+
+    const style = arrow.style || 'drag';
+    const up = this.getScreenUpVector();
+    const right = { x: -up.y, y: up.x };
+
+    if (style === 'cancel') {
+      // Clear out-and-back U-turn arrow looping outward and returning cleanly onto fromId
+      const toT = arrow.toId != null ? sim.towersById.get(arrow.toId) : null;
+      let dirX = right.x;
+      let dirY = right.y;
+      if (toT && toT.id !== fromT.id) {
+        const d = Math.hypot(toT.x - fromT.x, toT.y - fromT.y) || 1;
+        dirX = (toT.x - fromT.x) / d;
+        dirY = (toT.y - fromT.y) / d;
+      }
+      const perpX = -dirY;
+      const perpY = dirX;
+      const reach = 148;
+      const spread = 46;
+
+      const startX = fromT.x + dirX * 26 - perpX * 12;
+      const startY = fromT.y + dirY * 26 - perpY * 12;
+      const apexX = fromT.x + dirX * reach;
+      const apexY = fromT.y + dirY * reach;
+      const c1x = fromT.x + dirX * (reach * 0.85) - perpX * spread;
+      const c1y = fromT.y + dirY * (reach * 0.85) - perpY * spread;
+      const c2x = fromT.x + dirX * (reach * 0.85) + perpX * spread;
+      const c2y = fromT.y + dirY * (reach * 0.85) + perpY * spread;
+      const endX = fromT.x + dirX * 42 + perpX * 14;
+      const endY = fromT.y + dirY * 42 + perpY * 14;
+
+      ctx.save();
+      // Soft glowing path
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = '#FF8A95';
+      ctx.globalAlpha = 0.28;
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.bezierCurveTo(c1x, c1y, c2x, c2y, endX, endY);
+      ctx.stroke();
+
+      // Animated dashed U-turn curve
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 0.94;
+      ctx.strokeStyle = '#FFF5A8';
+      ctx.lineWidth = 3.6;
+      ctx.setLineDash([10, 8]);
+      ctx.lineDashOffset = -this.time * 58;
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.bezierCurveTo(c1x, c1y, c2x, c2y, endX, endY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Gliding ghost orb along cubic bezier (t in 0..1)
+      const t = (this.time * 0.65) % 1;
+      const u = 1 - t;
+      const gx =
+        u * u * u * startX + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * endX;
+      const gy =
+        u * u * u * startY + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * endY;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#070912';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(gx, gy, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Arrowhead pointing back into fromT
+      const headAng = Math.atan2(endY - c2y, endX - c2x);
+      ctx.save();
+      ctx.translate(endX, endY);
+      ctx.rotate(headAng);
+      ctx.fillStyle = '#FFF5A8';
+      ctx.strokeStyle = '#070912';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(10, 0);
+      ctx.lineTo(-8, -8);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-8, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Crisp camera-upright CANCEL micro-label at the U-turn apex
+      ctx.save();
+      ctx.translate(apexX + up.x * 16, apexY + up.y * 16);
+      if (this.cameraRot) ctx.rotate(-this.cameraRot);
+      const label = 'CANCEL';
+      ctx.font = '800 11px "Space Grotesk", Arial, sans-serif';
+      const pw = Math.max(66, ctx.measureText(label).width + 18);
+      const ph = 22;
+      ctx.fillStyle = '#070912';
+      ctx.beginPath();
+      ctx.roundRect(-pw * 0.5 + 2, -ph * 0.5 + 2, pw, ph, 11);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(14, 17, 32, 0.94)';
+      ctx.strokeStyle = '#FFF5A8';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 11);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#FFF5A8';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, 0, 0.5);
+      ctx.restore();
+
+      ctx.restore();
+      return;
+    }
+
+    // Standard glowing animated directional vector: drag | chain | rally
+    const waypoints = [fromT];
+    if (Array.isArray(arrow.viaIds)) {
+      for (let i = 0; i < arrow.viaIds.length; i++) {
+        const vt = sim.towersById.get(arrow.viaIds[i]);
+        if (vt) waypoints.push(vt);
+      }
+    } else if (arrow.viaId != null) {
+      const vt = sim.towersById.get(arrow.viaId);
+      if (vt) waypoints.push(vt);
+    } else if (
+      style === 'chain' &&
+      Array.isArray(tutorialState.highlightTowerIds) &&
+      tutorialState.highlightTowerIds.length === 3 &&
+      tutorialState.highlightTowerIds[0] === arrow.fromId &&
+      tutorialState.highlightTowerIds[2] === arrow.toId &&
+      tutorialState.highlightTowerIds[1] !== arrow.fromId &&
+      tutorialState.highlightTowerIds[1] !== arrow.toId
+    ) {
+      const midT = sim.towersById.get(tutorialState.highlightTowerIds[1]);
+      if (midT) waypoints.push(midT);
+    }
+    if (arrow.toId != null) {
+      const toT = sim.towersById.get(arrow.toId);
+      if (toT) waypoints.push(toT);
+    }
+    if (waypoints.length < 2) return;
+
+    const accent =
+      style === 'rally' ? '#FFF5A8' : style === 'chain' ? '#7DFFBA' : '#FFFFFF';
+    const glowTint =
+      style === 'rally'
+        ? '#FFD91A'
+        : style === 'chain'
+          ? '#22E57A'
+          : COLORS[sim.playerFaction] || '#FF3347';
+
+    ctx.save();
+    for (let seg = 0; seg < waypoints.length - 1; seg++) {
+      const a = waypoints[seg];
+      const b = waypoints[seg + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const ux = dx / dist;
+      const uy = dy / dist;
+      const startOff = (a.radius || 38) + 14;
+      const endOff = (b.radius || 38) + 18;
+      if (dist <= startOff + endOff + 8) continue;
+
+      const x0 = a.x + ux * startOff;
+      const y0 = a.y + uy * startOff;
+      const x1 = b.x - ux * endOff;
+      const y1 = b.y - uy * endOff;
+
+      // Soft wide glowing ribbon
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = glowTint;
+      ctx.globalAlpha = 0.28 + Math.sin(this.time * 5) * 0.08;
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.restore();
+
+      // Animated crisp dashed vector line
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.94;
+      ctx.lineWidth = 3.6;
+      ctx.setLineDash(style === 'rally' ? [6, 9] : [12, 9]);
+      ctx.lineDashOffset = -this.time * 66;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Gliding pulse orb traveling from a -> b
+      const phase = ((this.time * 0.72 + seg * 0.35) % 1);
+      const ox = x0 + (x1 - x0) * phase;
+      const oy = y0 + (y1 - y0) * phase;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.strokeStyle = '#070912';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(ox, oy, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Directional arrowhead at target end
+      const ang = Math.atan2(dy, dx);
+      ctx.save();
+      ctx.translate(x1, y1);
+      ctx.rotate(ang);
+      ctx.fillStyle = accent;
+      ctx.strokeStyle = '#070912';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(11, 0);
+      ctx.lineTo(-8, -8.5);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-8, 8.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+
+      // Subtle action micro-tag at midpoint of final segment
+      if (seg === waypoints.length - 2) {
+        const tag = style === 'rally' ? 'RALLY' : style === 'chain' ? 'CHAIN' : 'LAUNCH';
+        const mx = (x0 + x1) * 0.5 + up.x * 20;
+        const my = (y0 + y1) * 0.5 + up.y * 20;
+        ctx.save();
+        ctx.translate(mx, my);
+        if (this.cameraRot) ctx.rotate(-this.cameraRot);
+        ctx.font = '800 10.5px "Space Grotesk", Arial, sans-serif';
+        const pw = Math.max(58, ctx.measureText(tag).width + 16);
+        const ph = 20;
+        ctx.fillStyle = 'rgba(10, 14, 28, 0.9)';
+        ctx.strokeStyle = accent;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 10);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tag, 0, 0.5);
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  /* =========================================================================
+     LAYER 8 — CROWN BADGES, CALLOUTS, ARCHETYPE TAG, UPGRADE PILLS & LAUNCH
+     ========================================================================= */
+  _drawTierCrownBadges(ctx, sim) {
+    const towers = sim.towers || [];
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i];
+      const tier = t.tier || 1;
+      if (tier < 2) continue;
+
+      const isMax = tier >= 3;
+      const archetype = t.archetype || 'forge';
+      const baseR = t.radius || SIM_CONFIG.towerRadius || 38;
+      const tierScale = isMax ? 1.1 : 1.05;
+      const badgeText = isMax ? 'III ★' : 'II';
+      const crownY = -(baseR * tierScale) + (archetype === 'prism' ? -5 : 1);
+      const bw = isMax ? 38 : 24;
+      const bh = 17;
+
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      if (this.cameraRot) ctx.rotate(-this.cameraRot);
+      ctx.translate(0, crownY);
+
+      if (isMax) {
+        // Subtle golden radiance behind Tier III ★ crown badge
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255, 232, 110, 0.34)';
+        ctx.beginPath();
+        ctx.roundRect(-bw * 0.5 - 3, -bh * 0.5 - 3, bw + 6, bh + 6, 10);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // Playful hard-edge Memphis offset ink shadow
+      ctx.fillStyle = '#070912';
+      ctx.beginPath();
+      ctx.roundRect(-bw * 0.5 + 2.5, -bh * 0.5 + 2.5, bw, bh, 6);
+      ctx.fill();
+
+      // Crisp high-contrast Memphis pill badge
+      ctx.fillStyle = isMax ? '#FFF5A8' : '#FFFFFF';
+      ctx.strokeStyle = '#070912';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.roundRect(-bw * 0.5, -bh * 0.5, bw, bh, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '800 10.5px "Space Grotesk", Arial, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#070912';
+      ctx.fillText(badgeText, 0, 0.6);
+      ctx.restore();
+    }
+  }
+
+  _drawLayer8WorldUI(ctx, sim, inputState, tutorialState = null) {
+    // 8.0. Post-troops Memphis Tier II / III ★ crown badges (never covered by orbiting troops)
+    this._drawTierCrownBadges(ctx, sim);
+
     // 8A. Pooled battle callouts (kept camera-upright)
     this.particles.renderCallouts(ctx, -this.cameraRot);
 
-    if (!inputState) return;
+    // 8B. Interactive Tutorial directional guide arrow
+    if (tutorialState && !tutorialState.completed && tutorialState.guideArrow) {
+      this._drawTutorialGuideArrow(ctx, sim, tutorialState);
+    }
 
-    // 8B. Floating Launch Count / Rally Preview Pill while dragging or hovering target from tap-selection
-    if (
+    const up = this.getScreenUpVector();
+    const selectedSet = new Set(inputState?.selectedTowerIds || []);
+    const tapSelectedIds = inputState?.tapSelectedIds || [];
+    const hoveredId = inputState?.hoverTowerId ?? null;
+    const launchBadgeTowerId =
+      inputState &&
       (inputState.isDragging || inputState.mode === 'selected') &&
       !inputState.isCancel &&
       inputState.targetTower
-    ) {
-      this._drawLaunchBadge(ctx, sim, inputState);
+        ? inputState.targetTower.id
+        : null;
+
+    // 8C. Unmistakable Memphis Upgrade-Ready Pill above EVERY eligible player tower (t.canUpgrade)
+    if (sim.status === 'playing' && sim.playerFaction) {
+      for (let i = 0; i < sim.towers.length; i++) {
+        const t = sim.towers[i];
+        if (t.owner !== sim.playerFaction || !t.canUpgrade) continue;
+        // Skip only if a launch preview badge is currently drawn right above this exact tower
+        if (launchBadgeTowerId === t.id) continue;
+
+        const isFocused =
+          !inputState?.isDragging &&
+          (hoveredId === t.id ||
+            inputState?.hoverUpgradeTowerId === t.id ||
+            selectedSet.has(t.id) ||
+            inputState?.upgradeButtonTower?.id === t.id);
+
+        const pos =
+          typeof getUpgradePillPos === 'function'
+            ? getUpgradePillPos(t, up)
+            : { x: t.x + up.x * ((t.radius || 38) + 36), y: t.y + up.y * ((t.radius || 38) + 36) };
+
+        this._drawUpgradePill(ctx, t, pos, isFocused, Boolean(inputState?.isDragging));
+      }
     }
 
-    // 8C. Floating Clickable "▲ UPGRADE" Canvas Pill above tap-selected eligible tower
-    if (inputState.upgradeButtonTower && inputState.upgradeButtonPos && !inputState.isDragging) {
-      this._drawUpgradePill(ctx, inputState.upgradeButtonTower, inputState.upgradeButtonPos);
+    if (!inputState) return;
+
+    // 8D. Live Camera-Upright Tower Archetype Micro-Tag beneath hovered or tap-selected tower
+    if (!inputState.isDragging) {
+      let inspectId = hoveredId;
+      if (inspectId == null && tapSelectedIds.length === 1) {
+        inspectId = tapSelectedIds[0];
+      }
+      if (inspectId != null) {
+        const inspectTower = sim.towersById.get(inspectId);
+        if (inspectTower) {
+          this._drawArchetypeMicroTag(ctx, inspectTower, up);
+        }
+      }
     }
+
+    // 8E. Floating Launch Count / Rally Preview Pill while dragging or hovering target from tap-selection
+    if (launchBadgeTowerId != null) {
+      this._drawLaunchBadge(ctx, sim, inputState);
+    }
+  }
+
+  _drawArchetypeMicroTag(ctx, tower, up) {
+    const archId = tower.archetype || 'forge';
+    const archCfg = TOWER_ARCHETYPES?.[archId];
+    const name = (archCfg?.label || archId).toUpperCase();
+    const roleTag = archCfg?.roleTag || ARCHETYPE_ROLE_FALLBACKS[archId] || 'BALANCED';
+    const tier = tower.tier || 1;
+    const label = `${name} T${tier} · ${roleTag}`;
+    const ramp = getRamp(tower.owner);
+
+    const tierScale = tier === 3 ? 1.1 : tier === 2 ? 1.05 : 1.0;
+    const belowDist = (tower.radius || 38) * tierScale + (tier >= 2 ? 32 : 24);
+    const tx = tower.x - up.x * belowDist;
+    const ty = tower.y - up.y * belowDist;
+
+    ctx.save();
+    ctx.translate(tx, ty);
+    if (this.cameraRot) ctx.rotate(-this.cameraRot);
+
+    ctx.font = '700 10.5px "Space Grotesk", Arial, sans-serif';
+    const textW = ctx.measureText(label).width;
+    const pillW = Math.max(92, textW + 18);
+    const pillH = 21;
+
+    ctx.fillStyle = 'rgba(6, 9, 20, 0.88)';
+    ctx.strokeStyle = tower.owner === 'neutral' ? 'rgba(180, 198, 232, 0.45)' : ramp.hi;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 10.5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(244, 248, 255, 0.96)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, 0.5);
+    ctx.restore();
   }
 
   _drawLaunchBadge(ctx, sim, inputState) {
@@ -1467,43 +2099,66 @@ export class CanvasRenderer {
     ctx.restore();
   }
 
-  _drawUpgradePill(ctx, tower, pos) {
-    const cost = tower.upgradeCost || 18;
+  _drawUpgradePill(ctx, tower, pos, isFocused = false, dimmed = false) {
+    const cost = tower.upgradeCost || 14;
     const nextTier = (tower.tier || 1) + 1;
-    const label = `▲ TIER ${nextTier === 3 ? 'III' : 'II'} · ${cost}`;
-    const pulse = 1 + Math.sin(this.time * 6) * 0.035;
+    const label = isFocused
+      ? `▲ TIER ${nextTier === 3 ? 'III' : 'II'} · ${cost}`
+      : `▲ ${cost}`;
+    const bob = Math.sin(this.time * 5.2 + tower.id * 1.3) * 2.4;
+    const scale = isFocused
+      ? 1.08 + Math.sin(this.time * 7.5) * 0.04
+      : 1.0 + Math.sin(this.time * 5.2 + tower.id) * 0.025;
 
     ctx.save();
     ctx.translate(pos.x, pos.y);
     if (this.cameraRot) ctx.rotate(-this.cameraRot);
-    ctx.scale(pulse, pulse);
+    ctx.translate(0, bob);
+    ctx.scale(scale, scale);
+    ctx.globalAlpha = dimmed ? 0.5 : 1;
 
-    ctx.font = '800 13px "Space Grotesk", Arial, sans-serif';
+    ctx.font = isFocused
+      ? '800 12.5px "Space Grotesk", Arial, sans-serif'
+      : '800 12px "Space Grotesk", Arial, sans-serif';
     const textW = ctx.measureText(label).width;
-    const pillW = Math.max(108, textW + 24);
-    const pillH = 30;
+    const pillW = Math.max(isFocused ? 106 : 56, textW + 20);
+    const pillH = isFocused ? 28 : 24;
+    const rad = pillH * 0.5;
 
-    // Soft golden aura behind pill
+    // Warm golden additive glow behind pill (brighter when focused)
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    ctx.fillStyle = 'rgba(255, 225, 110, 0.25)';
+    ctx.fillStyle = isFocused ? 'rgba(255, 225, 110, 0.38)' : 'rgba(255, 225, 110, 0.2)';
     ctx.beginPath();
-    ctx.roundRect(-pillW * 0.5 - 4, -pillH * 0.5 - 4, pillW + 8, pillH + 8, 18);
+    ctx.roundRect(-pillW * 0.5 - 4, -pillH * 0.5 - 4, pillW + 8, pillH + 8, rad + 4);
     ctx.fill();
     ctx.restore();
 
-    ctx.fillStyle = 'rgba(14, 17, 32, 0.94)';
-    ctx.strokeStyle = '#FFF5A8';
-    ctx.lineWidth = 2.2;
+    // Playful hard-edge Memphis ink offset shadow
+    ctx.fillStyle = '#070912';
     ctx.beginPath();
-    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, 15);
+    ctx.roundRect(-pillW * 0.5 + 2.5, -pillH * 0.5 + 2.5, pillW, pillH, rad);
+    ctx.fill();
+
+    // High-contrast Memphis pill body (bright gold fill when focused, deep obsidian + gold rim otherwise)
+    ctx.fillStyle = isFocused ? '#FFF5A8' : 'rgba(12, 16, 30, 0.95)';
+    ctx.strokeStyle = isFocused ? '#070912' : '#FFF5A8';
+    ctx.lineWidth = isFocused ? 2.2 : 2.0;
+    ctx.beginPath();
+    ctx.roundRect(-pillW * 0.5, -pillH * 0.5, pillW, pillH, rad);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#FFF5A8';
+    // Tiny Memphis geometric corner sparkle dot
+    ctx.fillStyle = isFocused ? '#070912' : '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(pillW * 0.5 - 5.5, -pillH * 0.5 + 4.5, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isFocused ? '#070912' : '#FFF5A8';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, 1);
+    ctx.fillText(label, 0, 0.6);
     ctx.restore();
   }
 

@@ -1341,6 +1341,462 @@ body {
 }
 
 /* =========================================================================
+   PRIMAL COLOR 2.1 — TUTORIAL CTA, "?" GUIDE BUTTON & INTERACTIVE TUTORIAL HUD
+   ========================================================================= */
+.icon-guide-btn {
+  font-size: 0.96rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tutorial-cta {
+  appearance: none;
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--glass-border);
+  color: var(--c-white);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.35);
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    background 160ms ease,
+    box-shadow 180ms ease;
+}
+
+.tutorial-cta:hover {
+  transform: translateY(-2px);
+  border-color: var(--glass-border-hi);
+  background: rgba(20, 26, 48, 0.8);
+}
+
+.tutorial-cta:active {
+  transform: scale(0.95);
+}
+
+.tut-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.45);
+  flex-shrink: 0;
+}
+
+.tutorial-cta.needs-attention {
+  border-color: rgba(255, 245, 168, 0.72);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4), 0 0 20px rgba(255, 217, 26, 0.28);
+  animation: tutPulseGlow 2.4s ease-in-out infinite;
+}
+
+.tutorial-cta.needs-attention .tut-dot {
+  background: #ffd91a;
+  box-shadow: 0 0 10px rgba(255, 217, 26, 0.9);
+}
+
+@keyframes tutPulseGlow {
+  0%,
+  100% {
+    box-shadow: 0 6px 22px rgba(0, 0, 0, 0.4), 0 0 14px rgba(255, 217, 26, 0.22);
+  }
+  50% {
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45), 0 0 26px rgba(255, 217, 26, 0.46);
+  }
+}
+
+/* Interactive Tutorial Floating Step Card (Non-Overlapping on Desktop & Mobile) */
+.tutorial-card {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 58px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(92vw, 540px);
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: rgba(10, 14, 28, 0.82);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1.5px solid rgba(255, 245, 168, 0.45);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 0 0 22px rgba(255, 217, 26, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+  z-index: 16;
+  animation: modalIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tut-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tut-step-badge {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #fff5a8;
+  color: #070912;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+
+.tut-step-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--c-white);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tut-skip-btn {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  padding: 3px 10px;
+  color: var(--c-text-dim);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.tut-skip-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: var(--glass-border-hi);
+  color: var(--c-white);
+}
+
+.tut-instruction {
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: rgba(235, 242, 255, 0.94);
+  font-weight: 500;
+}
+
+.tut-checklist {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tut-check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--c-text-dim);
+  transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.tut-check-pill.done {
+  background: rgba(34, 229, 122, 0.16);
+  border-color: rgba(125, 255, 186, 0.65);
+  color: #7dffba;
+}
+
+.tut-done-shapes {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 4px 0;
+}
+
+.tut-done-shapes .shape-ico {
+  width: 18px;
+  height: 18px;
+}
+
+.tut-done-shapes .shape-tri {
+  width: 0;
+  height: 0;
+  border-left: 9px solid transparent;
+  border-right: 9px solid transparent;
+  border-bottom: 16px solid var(--c-yellow);
+}
+
+/* =========================================================================
+   VISUAL "?" FIELD GUIDE MODAL (ZERO WALLS OF TEXT)
+   ========================================================================= */
+.guide-modal {
+  max-width: 660px;
+  max-height: 90dvh;
+  padding: 16px 20px;
+  gap: 11px;
+}
+
+.guide-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.guide-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-fg);
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.guide-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  padding-right: 4px;
+  padding-bottom: 18px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.24) transparent;
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 calc(100% - 20px), transparent 100%);
+}
+
+.guide-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guide-sec-label {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--c-text-dim);
+  text-transform: uppercase;
+}
+
+.guide-cards-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.v-card {
+  background: rgba(5, 8, 18, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 13px;
+  padding: 8px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 3px;
+}
+
+.v-card strong {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--c-white);
+}
+
+.v-card-svg {
+  width: 46px;
+  height: 46px;
+  display: block;
+}
+
+.v-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 51, 71, 0.16);
+  border: 1px solid rgba(255, 138, 149, 0.45);
+  color: #ffb3bc;
+}
+
+.v-tag-yellow {
+  background: rgba(255, 217, 26, 0.16);
+  border-color: rgba(255, 245, 168, 0.5);
+  color: #fff5a8;
+}
+
+.v-tag-blue {
+  background: rgba(26, 140, 255, 0.16);
+  border-color: rgba(143, 209, 255, 0.5);
+  color: #9dd4ff;
+}
+
+.v-sub {
+  font-size: 0.68rem;
+  color: var(--c-text-dim);
+  line-height: 1.25;
+}
+
+.v-zone-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+
+.v-mix-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--c-text-dim);
+}
+
+.v-mix-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.v-zone-orange {
+  border-color: rgba(255, 138, 0, 0.34);
+}
+.v-zone-green {
+  border-color: rgba(34, 229, 122, 0.34);
+}
+.v-zone-purple {
+  border-color: rgba(200, 61, 255, 0.34);
+}
+
+.overdrive-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: linear-gradient(120deg, rgba(255, 217, 26, 0.12), rgba(255, 51, 71, 0.1), rgba(26, 140, 255, 0.12));
+  border: 1px solid rgba(255, 245, 168, 0.38);
+}
+
+.od-card-left {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.od-pill-badge {
+  align-self: flex-start;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff5a8;
+  color: #070912;
+  margin-bottom: 2px;
+}
+
+.od-card-left strong {
+  font-size: 0.84rem;
+  letter-spacing: 0.06em;
+}
+
+.od-card-right {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}
+
+.od-stat {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(7, 10, 22, 0.78);
+  border: 1px solid rgba(255, 245, 168, 0.5);
+  color: #fff5a8;
+  white-space: nowrap;
+}
+
+.guide-controls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ctrl-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+.ctrl-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(5, 8, 18, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 0.76rem;
+  color: var(--c-text-dim);
+}
+
+.ctrl-item strong {
+  color: var(--c-white);
+}
+
+.ctrl-item kbd {
+  flex: 0 0 auto;
+  min-width: 84px;
+  text-align: center;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #fff5a8;
+}
+
+.guide-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.guide-actions .guide-gotit {
+  flex: 1.4 1 0;
+}
+
+/* =========================================================================
    MOBILE PORTRAIT & COMPACT VIEWPORT RESPONSIVENESS
    ========================================================================= */
 @media (max-width: 640px) {
@@ -1350,11 +1806,11 @@ body {
     right: 8px;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: start;
-    gap: 6px;
+    gap: 5px;
   }
 
   .hud-top-right {
-    gap: 5px;
+    gap: 4px;
   }
 
   .hud-map-name,
@@ -1363,20 +1819,20 @@ body {
   }
 
   .glass-pill {
-    padding: 5px 8px;
-    gap: 5px;
+    padding: 5px 7px;
+    gap: 4px;
   }
 
   .hud-timer {
-    font-size: 0.76rem;
+    font-size: 0.74rem;
   }
 
   .momentum-wrap {
-    padding: 3px 7px;
+    padding: 3px 6px;
   }
 
   .momentum-track {
-    width: 48px;
+    width: 44px;
   }
 
   .momentum-label {
@@ -1388,30 +1844,61 @@ body {
     left: auto;
     transform: none;
     width: 100%;
-    max-width: 196px;
+    max-width: 184px;
     min-width: 0;
   }
 
   .balance-counts {
-    gap: 8px;
-    font-size: 0.68rem;
-    padding: 2px 8px;
+    gap: 6px;
+    font-size: 0.66rem;
+    padding: 2px 6px;
   }
 
   .icon-glass-btn {
-    width: 32px;
-    height: 32px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .icon-guide-btn {
+    font-size: 0.84rem;
   }
 
   .icon-glass-btn .icon-svg {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
   }
 
   .icon-speed-btn {
-    min-width: 34px;
-    padding: 0 7px;
-    font-size: 0.7rem;
+    min-width: 30px;
+    padding: 0 6px;
+    font-size: 0.68rem;
+  }
+
+  .tutorial-card {
+    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
+    width: calc(100vw - 16px);
+    padding: 7px 10px;
+    border-radius: 12px;
+    gap: 4px;
+  }
+
+  .tut-step-badge {
+    font-size: 0.62rem;
+    padding: 2px 7px;
+  }
+
+  .tut-step-title {
+    font-size: 0.74rem;
+  }
+
+  .tut-instruction {
+    font-size: 0.72rem;
+    line-height: 1.28;
+  }
+
+  .tut-check-pill {
+    font-size: 0.64rem;
+    padding: 2px 8px;
   }
 
   .event-toast {
@@ -1421,8 +1908,9 @@ body {
   }
 
   .control-hint {
-    font-size: 0.7rem;
-    padding: 5px 11px;
+    font-size: 0.68rem;
+    padding: 5px 10px;
+    line-height: 1.28;
   }
 
   .ratio-btn,
@@ -1432,20 +1920,20 @@ body {
   }
 
   .title-screen {
-    padding: max(14px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom));
+    padding: max(12px, env(safe-area-inset-top)) 12px max(14px, env(safe-area-inset-bottom));
   }
 
   .prism-emblem {
-    width: 58px;
-    height: 58px;
+    width: 54px;
+    height: 54px;
   }
 
   .game-title {
-    font-size: clamp(1.9rem, 9vw, 2.5rem);
+    font-size: clamp(1.85rem, 8.8vw, 2.45rem);
   }
 
   .title-dock {
-    gap: 10px;
+    gap: 9px;
   }
 
   .orb-picker {
@@ -1454,29 +1942,87 @@ body {
   }
 
   .faction-orb {
-    width: 44px;
-    height: 44px;
+    width: 42px;
+    height: 42px;
   }
 
   .orb-core {
-    width: 30px;
-    height: 30px;
+    width: 28px;
+    height: 28px;
   }
 
   .arena-card {
-    flex: 0 0 124px;
+    flex: 0 0 122px;
     padding: 7px;
   }
 
   .title-action-row {
     width: 100%;
-    gap: 8px;
+    gap: 7px;
   }
 
   .play-cta {
     order: -1;
     width: 100%;
-    padding: 13px 24px;
+    padding: 12px 24px;
+  }
+
+  .tutorial-cta {
+    padding: 8px 13px;
+    font-size: 0.72rem;
+  }
+
+  .diff-chip {
+    padding: 7px 10px;
+    font-size: 0.74rem;
+  }
+
+  .guide-modal {
+    padding: 15px 14px;
+    max-height: 92dvh;
+  }
+
+  .guide-modal .modal-header h2 {
+    font-size: 0.94rem;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+
+  .guide-badge {
+    font-size: 0.6rem;
+    padding: 3px 8px;
+  }
+
+  .guide-cards-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .v-card {
+    flex-direction: row;
+    text-align: left;
+    padding: 8px 10px;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .v-card-svg {
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+  }
+
+  .overdrive-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .od-card-right {
+    justify-content: flex-start;
+  }
+
+  .ctrl-item kbd {
+    min-width: 72px;
+    font-size: 0.64rem;
   }
 
   .stats-grid {

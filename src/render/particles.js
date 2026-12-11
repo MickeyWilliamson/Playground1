@@ -323,27 +323,38 @@ export class ParticleSystem {
   spawnUpgradeBurst(x, y, color, tier = 2) {
     const r = SIM_CONFIG.towerRadius || 38;
     const gold = '#FFF5A8';
-    this.spawnRing(x, y, r - 4, r + 78 + tier * 14, gold, 4.2, 0.52, false, 0.12);
-    this.spawnRing(x, y, r + 4, r + 54 + tier * 10, color, 3.0, 0.42, true, 0);
+    const isMax = tier >= 3;
+    this.spawnRing(x, y, r - 4, r + (isMax ? 128 : 92), gold, isMax ? 5.2 : 4.2, isMax ? 0.62 : 0.52, false, 0.14);
+    this.spawnRing(x, y, r + 4, r + (isMax ? 96 : 64), COLORS.white, 3.2, 0.46, true, 0);
+    this.spawnRing(x, y, r + 8, r + (isMax ? 72 : 48), color, 2.8, 0.38, false, 0);
 
-    const count = 18 + tier * 4;
+    const memphisShapes = ['squiggle', 'hollowTri', 'pill', 'diamond', 'square', 'triangle'];
+    const palette = isMax
+      ? ['#FFFFFF', '#FFF5A8', color, '#FFFFFF', '#FFD91A', color]
+      : ['#FFFFFF', color, '#FFF5A8', '#FFFFFF'];
+    const count = isMax ? 34 : 22;
+
     for (let i = 0; i < count; i++) {
       if (this.particles.length >= MAX_PARTICLES) break;
-      const angle = (i / count) * Math.PI * 2;
-      const speed = 70 + Math.random() * 130;
+      const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.24;
+      const isSpark = i % 5 === 0;
+      const speed = isSpark
+        ? 145 + Math.random() * (isMax ? 190 : 130)
+        : 80 + Math.random() * (isMax ? 165 : 120);
       this.particles.push({
-        x,
-        y,
+        x: x + Math.cos(angle) * (r * 0.45),
+        y: y + Math.sin(angle) * (r * 0.45),
         vx: Math.cos(angle) * speed,
-        vy: Math.sin(angle) * speed - 22,
-        size: 3.4 + Math.random() * 3.4,
-        color: i % 2 === 0 ? gold : color,
-        shape: i % 3 === 0 ? 'spark' : 'diamond',
-        rot: angle,
-        vRot: (Math.random() - 0.5) * 9,
-        drag: 0.93,
-        life: 0.45 + Math.random() * 0.3,
-        maxLife: 0.75,
+        vy: Math.sin(angle) * speed - (isMax ? 28 : 18),
+        size: isSpark ? 3.2 + Math.random() * 2.2 : 4.5 + Math.random() * (isMax ? 4.4 : 3.2),
+        color: palette[i % palette.length],
+        strokeInk: !isSpark && i % 2 === 0,
+        shape: isSpark ? 'spark' : memphisShapes[i % memphisShapes.length],
+        rot: angle + Math.random() * Math.PI,
+        vRot: (Math.random() - 0.5) * 11,
+        drag: 0.925,
+        life: (isMax ? 0.62 : 0.48) + Math.random() * 0.36,
+        maxLife: isMax ? 0.98 : 0.84,
       });
     }
   }
@@ -544,13 +555,67 @@ export class ParticleSystem {
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
       ctx.fillStyle = p.color;
+      ctx.strokeStyle = p.color;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
 
-      if (p.shape === 'circle') {
+      if (p.shape === 'squiggle') {
+        // Bold Memphis zigzag squiggle
+        ctx.lineWidth = Math.max(2.2, s * 0.42);
+        ctx.beginPath();
+        ctx.moveTo(-s * 1.35, -s * 0.35);
+        ctx.lineTo(-s * 0.45, s * 0.45);
+        ctx.lineTo(s * 0.45, -s * 0.45);
+        ctx.lineTo(s * 1.35, s * 0.35);
+        if (p.strokeInk) {
+          ctx.save();
+          ctx.strokeStyle = '#070912';
+          ctx.lineWidth = Math.max(4.0, s * 0.72);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.stroke();
+      } else if (p.shape === 'hollowTri') {
+        // Crisp hollow Memphis triangle
+        ctx.lineWidth = Math.max(2.0, s * 0.36);
+        ctx.beginPath();
+        ctx.moveTo(0, -s * 1.3);
+        ctx.lineTo(s * 1.15, s * 0.95);
+        ctx.lineTo(-s * 1.15, s * 0.95);
+        ctx.closePath();
+        if (p.strokeInk) {
+          ctx.save();
+          ctx.strokeStyle = '#070912';
+          ctx.lineWidth = Math.max(3.8, s * 0.68);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.stroke();
+      } else if (p.shape === 'pill') {
+        // Chunky Memphis pill dash
+        ctx.lineWidth = Math.max(3.2, s * 0.65);
+        ctx.beginPath();
+        ctx.moveTo(-s * 1.05, 0);
+        ctx.lineTo(s * 1.05, 0);
+        if (p.strokeInk) {
+          ctx.save();
+          ctx.strokeStyle = '#070912';
+          ctx.lineWidth = Math.max(5.0, s * 0.95);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.stroke();
+      } else if (p.shape === 'circle') {
         ctx.beginPath();
         ctx.arc(0, 0, s, 0, Math.PI * 2);
         ctx.fill();
       } else if (p.shape === 'square') {
         ctx.fillRect(-s, -s, s * 2, s * 2);
+        if (p.strokeInk) {
+          ctx.strokeStyle = '#070912';
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(-s, -s, s * 2, s * 2);
+        }
       } else if (p.shape === 'diamond') {
         ctx.beginPath();
         ctx.moveTo(0, -s * 1.35);
@@ -559,6 +624,11 @@ export class ParticleSystem {
         ctx.lineTo(-s * 0.95, 0);
         ctx.closePath();
         ctx.fill();
+        if (p.strokeInk) {
+          ctx.strokeStyle = '#070912';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
       } else {
         ctx.beginPath();
         ctx.moveTo(0, -s * 1.25);
@@ -566,6 +636,11 @@ export class ParticleSystem {
         ctx.lineTo(-s * 1.12, s * 0.95);
         ctx.closePath();
         ctx.fill();
+        if (p.strokeInk) {
+          ctx.strokeStyle = '#070912';
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+        }
       }
       ctx.restore();
     }
