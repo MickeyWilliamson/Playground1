@@ -104,65 +104,14 @@ export class GameSim {
   }
 
   /**
-   * Seamlessly remaps a live match when the player rotates their mobile device
-   * between vertical ('portrait') and horizontal ('landscape') orientations.
+   * Records viewport orientation metadata without altering simulation geometry;
+   * screen rotation is handled via pure rigid 90° camera rotation in the renderer
+   * so tower relative positions and travel distances never shift mid-match.
    */
   setLayoutMode(newLayout) {
     const normalized = newLayout === 'portrait' ? 'portrait' : 'landscape';
     if (normalized === this.layout) return false;
-
-    const oldW = this.arenaWidth || 1600;
-    const oldH = this.arenaHeight || 960;
-    const projected = projectMapForLayout(this.baseMapDef, normalized);
-    const newW = projected.arenaWidth || SIM_CONFIG.arenaWidth;
-    const newH = projected.arenaHeight || SIM_CONFIG.arenaHeight;
-    const sx = newW / oldW;
-    const sy = newH / oldH;
-
     this.layout = normalized;
-    this.mapDef = projected;
-    this.arenaWidth = newW;
-    this.arenaHeight = newH;
-
-    for (let i = 0; i < this.towers.length && i < projected.towers.length; i++) {
-      this.towers[i].x = projected.towers[i].x;
-      this.towers[i].y = projected.towers[i].y;
-    }
-
-    this.obstacles = projected.obstacles || [];
-    this._navGraph =
-      this.obstacles.length > 0
-        ? buildNavGraph(this.obstacles, this.towers, this.arenaWidth, this.arenaHeight)
-        : null;
-
-    // Remap all active troops cleanly
-    for (let i = 0; i < this.troops.length; i++) {
-      const tr = this.troops[i];
-      if (!tr.alive) continue;
-      if (tr.state === 'orbiting' && tr.towerId != null) {
-        const home = this.towersById.get(tr.towerId);
-        if (home) {
-          tr.x = home.x + Math.cos(tr.orbitAngle) * tr.orbitRadius;
-          tr.y = home.y + Math.sin(tr.orbitAngle) * tr.orbitRadius;
-        }
-      } else {
-        tr.x = Math.max(12, Math.min(newW - 12, tr.x * sx));
-        tr.y = Math.max(12, Math.min(newH - 12, tr.y * sy));
-        tr._navWpIdx = -1;
-      }
-    }
-
-    // Remap active resonance zones & beams
-    for (let i = 0; i < this.zones.length; i++) {
-      this.zones[i].x *= sx;
-      this.zones[i].y *= sy;
-    }
-    for (let i = 0; i < this.beams.length; i++) {
-      this.beams[i].fromX *= sx;
-      this.beams[i].fromY *= sy;
-      this.beams[i].toX *= sx;
-      this.beams[i].toY *= sy;
-    }
     return true;
   }
 

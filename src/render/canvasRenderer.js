@@ -17,7 +17,7 @@ import {
   TOWER_ARCHETYPES,
   getMixColor,
 } from '../config.js';
-import { getUpgradePillPos } from '../input/pointerController.js';
+import { getRallyCancelPos, getUpgradePillPos } from '../input/pointerController.js';
 
 const FALLBACK_RAMPS = {
   red: { core: '#FF3347', hi: '#FF8A95', deep: '#9E0B22', glow: 'rgba(255, 51, 71, 0.44)' },
@@ -275,12 +275,11 @@ export class CanvasRenderer {
   _updateCamera() {
     const aspect = this.width / Math.max(1, this.height);
     const viewportPortrait = aspect < 0.95;
-    const arenaPortrait = this.arenaHeight > this.arenaWidth;
 
     this.isPortrait = viewportPortrait;
-    // Only rotate if an unprojected landscape map were ever rendered in portrait;
-    // native portrait arenas (960x1520) render 100% upright with zero rotation!
-    this.cameraRot = viewportPortrait && !arenaPortrait ? -Math.PI * 0.5 : 0;
+    // Pure rigid -90° camera rotation in portrait keeps every tower, distance,
+    // and wave identical on rotation while rotating towers & UI cleanly upright.
+    this.cameraRot = viewportPortrait ? -Math.PI * 0.5 : 0;
 
     const isCompactPortrait = viewportPortrait && this.width < 640;
     const isCompactLandscape = !viewportPortrait && this.height < 520;
@@ -2390,6 +2389,9 @@ export class CanvasRenderer {
 
         this._drawUpgradePill(ctx, t, pos, isFocused, Boolean(inputState?.isDragging));
       }
+
+      // 8C-2. Tappable "✕" Cut-Rally chip on every active player Supply Line
+      this._drawRallyCancelChips(ctx, sim, inputState);
     }
 
     if (!inputState) return;
@@ -2413,6 +2415,60 @@ export class CanvasRenderer {
       this._drawLaunchBadge(ctx, sim, inputState);
     } else if (inputState.isDragging && inputState.isCancel && inputState.cursor) {
       this._drawCancelCursorCue(ctx, sim, inputState);
+    }
+  }
+
+  _drawRallyCancelChips(ctx, sim, inputState) {
+    if (!sim || !sim.playerFaction) return;
+    const isDragging = Boolean(inputState?.isDragging);
+    const hoveredCutId = inputState?.hoverRallyCancelTowerId ?? null;
+    const uiScale = Math.min(1.55, this.getUiBadgeScale());
+
+    for (let i = 0; i < sim.towers.length; i++) {
+      const src = sim.towers[i];
+      if (src.owner !== sim.playerFaction || src.rallyTargetId == null) continue;
+      const dst = sim.towersById.get(src.rallyTargetId);
+      if (!dst) continue;
+      const pos = getRallyCancelPos(src, dst);
+      if (!pos) continue;
+
+      const isFocused = !isDragging && hoveredCutId === src.id;
+      const chipR = isFocused ? 14 : 12;
+
+      ctx.save();
+      ctx.translate(pos.x, pos.y);
+      if (this.cameraRot) ctx.rotate(-this.cameraRot);
+      ctx.scale(uiScale, uiScale);
+      ctx.globalAlpha = isDragging ? 0.35 : 0.96;
+
+      // Crisp dark drop shadow
+      ctx.fillStyle = '#070912';
+      ctx.beginPath();
+      ctx.arc(2, 2, chipR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Obsidian circular chip with bold coral-red / white rim
+      ctx.fillStyle = isFocused ? '#FF3347' : 'rgba(12, 16, 30, 0.94)';
+      ctx.strokeStyle = isFocused ? '#FFFFFF' : '#FF8A95';
+      ctx.lineWidth = isFocused ? 2.2 : 1.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, chipR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Unmistakable bold ✕ cut glyph
+      const arm = isFocused ? 4.8 : 4.2;
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 2.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-arm, -arm);
+      ctx.lineTo(arm, arm);
+      ctx.moveTo(arm, -arm);
+      ctx.lineTo(-arm, arm);
+      ctx.stroke();
+
+      ctx.restore();
     }
   }
 

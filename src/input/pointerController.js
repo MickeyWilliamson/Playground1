@@ -35,6 +35,24 @@ export function getUpgradePillPos(tower, upVec = { x: 0, y: -1 }) {
   };
 }
 
+/**
+ * Computes arena coordinates for the tappable "✕" Cut-Rally chip along an active
+ * player Supply Line, safely clear of both source/target hitboxes and the ▲ pill.
+ */
+export function getRallyCancelPos(source, target) {
+  if (!source || !target) return null;
+  const dx = target.x - source.x;
+  const dy = target.y - source.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 20) return null;
+  const srcR = Number.isFinite(source.radius) ? source.radius : SIM_CONFIG.towerRadius;
+  const distAlong = Math.min(d * 0.5, Math.max(srcR + 64, d * 0.42));
+  return {
+    x: source.x + (dx / d) * distAlong,
+    y: source.y + (dy / d) * distAlong,
+  };
+}
+
 function detectInitialInputMode() {
   try {
     if (
@@ -74,6 +92,7 @@ export class PointerController {
     this.originTowerId = null;
     this.hoverTowerId = null;
     this.hoverUpgradeTowerId = null;
+    this.hoverRallyCancelTowerId = null;
     this.snappedTargetId = null;
     this.cursor = { x: 0, y: 0 };
 
@@ -359,6 +378,62 @@ export class PointerController {
     return bestTower;
   }
 
+  /**
+   * Cancels active player supply lines: if specific rallying tower(s) are tap-selected,
+   * clears only those; otherwise clears all active player rallies in one tap.
+   */
+  clearActiveRallies() {
+    const sim = this.getSim();
+    if (!sim || sim.status !== 'playing') return 0;
+    const ownedSelected = this._pruneOwnedIds(this.tapSelectedIds, sim);
+    const selectedRallying = ownedSelected.filter((id) => {
+      const t = sim.towersById.get(id);
+      return t && t.rallyTargetId != null;
+    });
+
+    const idsToClear =
+      selectedRallying.length > 0
+        ? selectedRallying
+        : sim.towers
+            .filter((t) => t.owner === sim.playerFaction && t.rallyTargetId != null)
+            .map((t) => t.id);
+
+    if (idsToClear.length === 0) return 0;
+    for (let i = 0; i < idsToClear.length; i++) {
+      sim.setRally(sim.playerFaction, idsToClear[i], null);
+    }
+    this._vibrate(14);
+    this.callbacks.onRallySet?.(idsToClear, null);
+    return idsToClear.length;
+  }
+
+  _isPointOnRallyCancelButton(pt, sim, isTouch = this.inputMode === 'touch') {
+    if (!sim || sim.status !== 'playing' || this.isDragging) return null;
+    const scale = this._getArenaScale();
+    const hitRadius = Math.min(76, Math.max(24, (isTouch ? 26 : 18) / scale));
+    const hitRadiusSq = hitRadius * hitRadius;
+
+    let bestTower = null;
+    let bestDistSq = hitRadiusSq;
+
+    for (let i = 0; i < sim.towers.length; i++) {
+      const src = sim.towers[i];
+      if (src.owner !== sim.playerFaction || src.rallyTargetId == null) continue;
+      const dst = sim.towersById.get(src.rallyTargetId);
+      if (!dst) continue;
+      const pos = getRallyCancelPos(src, dst);
+      if (!pos) continue;
+      const dx = pt.x - pos.x;
+      const dy = pt.y - pos.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq <= bestDistSq) {
+        bestDistSq = dSq;
+        bestTower = src;
+      }
+    }
+    return bestTower;
+  }
+
   _findTowerAt(ax, ay, radius = SIM_CONFIG.towerHitRadius) {
     const sim = this.getSim();
     if (!sim) return null;
@@ -508,6 +583,17 @@ export class PointerController {
         }
         return;
       }
+
+      // 1B. Check floating canvas "✕" Cut-Rally chip on ANY active player supply line
+      const cutRallyTower = this._isPointOnRallyCancelButton(pt, sim, isTouch);
+      if (cutRallyTower) {
+        e.preventDefault();
+        sim.setRally(sim.playerFaction, cutRallyTower.id, null);
+        this.hoverRallyCancelTowerId = null;
+        this._vibrate(14);
+        this.callbacks.onRallySet?.([cutRallyTower.id], null);
+        return;
+      }
     }
 
     const grabRadius = this._getGrabRadius(isTouch);
@@ -529,6 +615,7 @@ export class PointerController {
         this.selectedTowerIds = [tower.id];
         this.hoverTowerId = tower.id;
         this.hoverUpgradeTowerId = null;
+        this.hoverRallyCancelTowerId = null;
         this.snappedTargetId = tower.id;
         this._pointerDownPos = { x: pt.x, y: pt.y };
         this._pointerDownTime = performance.now();
@@ -552,11 +639,16 @@ export class PointerController {
         const frac = e.shiftKey ? 1.0 : this.sendFraction;
         const sources = [...this.tapSelectedIds];
         if (this.rallyMode) {
+          const allAlreadySame = sources.every((id) => {
+            const st = sim.towersById.get(id);
+            return st && st.rallyTargetId === tapTarget.id;
+          });
+          const nextTargetId = allAlreadySame ? null : tapTarget.id;
           for (let i = 0; i < sources.length; i++) {
-            sim.setRally(sim.playerFaction, sources[i], tapTarget.id);
+            sim.setRally(sim.playerFaction, sources[i], nextTargetId);
           }
           this._vibrate(16);
-          this.callbacks.onRallySet?.(sources, tapTarget.id);
+          this.callbacks.onRallySet?.(sources, nextTargetId);
         } else {
           const sent = sim.dispatchWave(sim.playerFaction, sources, tapTarget.id, frac);
           if (sent > 0) {
@@ -621,6 +713,7 @@ export class PointerController {
       if (!sim || sim.status !== 'playing') {
         this.hoverTowerId = null;
         this.hoverUpgradeTowerId = null;
+        this.hoverRallyCancelTowerId = null;
         this._setCursor('default');
         return;
       }
@@ -630,7 +723,16 @@ export class PointerController {
       const pillTower = this._isPointOnUpgradeButton(pt, sim, isTouch);
       this.hoverUpgradeTowerId = pillTower ? pillTower.id : null;
       if (pillTower) {
+        this.hoverRallyCancelTowerId = null;
         this.hoverTowerId = pillTower.id;
+        this._setCursor('pointer');
+        return;
+      }
+
+      const cutTower = this._isPointOnRallyCancelButton(pt, sim, isTouch);
+      this.hoverRallyCancelTowerId = cutTower ? cutTower.id : null;
+      if (cutTower) {
+        this.hoverTowerId = null;
         this._setCursor('pointer');
         return;
       }
@@ -790,11 +892,16 @@ export class PointerController {
           const frac = e.shiftKey ? 1.0 : this.sendFraction;
           if (sources.length > 0) {
             if (this.rallyMode) {
+              const allAlreadySame = sources.every((id) => {
+                const st = sim.towersById.get(id);
+                return st && st.rallyTargetId === tappedId;
+              });
+              const nextTargetId = allAlreadySame ? null : tappedId;
               for (let i = 0; i < sources.length; i++) {
-                sim.setRally(sim.playerFaction, sources[i], tappedId);
+                sim.setRally(sim.playerFaction, sources[i], nextTargetId);
               }
               this._vibrate(16);
-              this.callbacks.onRallySet?.(sources, tappedId);
+              this.callbacks.onRallySet?.(sources, nextTargetId);
             } else {
               const sent = sim.dispatchWave(sim.playerFaction, sources, tappedId, frac);
               if (sent > 0) {
@@ -833,11 +940,16 @@ export class PointerController {
           if (sources.length > 0) {
             const doRally = this.rallyMode || holdProgress >= 1;
             if (doRally) {
+              const allAlreadySame = sources.every((id) => {
+                const st = sim.towersById.get(id);
+                return st && st.rallyTargetId === target.id;
+              });
+              const nextTargetId = allAlreadySame ? null : target.id;
               for (let i = 0; i < sources.length; i++) {
-                sim.setRally(sim.playerFaction, sources[i], target.id);
+                sim.setRally(sim.playerFaction, sources[i], nextTargetId);
               }
               this._vibrate(16);
-              this.callbacks.onRallySet?.(sources, target.id);
+              this.callbacks.onRallySet?.(sources, nextTargetId);
             } else {
               const frac = e.shiftKey ? 1.0 : this.sendFraction;
               const sent = sim.dispatchWave(sim.playerFaction, sources, target.id, frac);
@@ -854,10 +966,24 @@ export class PointerController {
             }
           }
         } else {
-          this.callbacks.onCancel?.({
-            originTowerId: this.originTowerId,
-            wasChain: this._hadChainInDrag || this.selectedTowerIds.length > 1,
-          });
+          // Dragging a rallying tower back onto itself in RALLY mode cuts its active supply line
+          const origin = sim.towersById.get(this.originTowerId);
+          if (
+            this.rallyMode &&
+            target &&
+            origin &&
+            target.id === origin.id &&
+            origin.rallyTargetId != null
+          ) {
+            sim.setRally(sim.playerFaction, origin.id, null);
+            this._vibrate(14);
+            this.callbacks.onRallySet?.([origin.id], null);
+          } else {
+            this.callbacks.onCancel?.({
+              originTowerId: this.originTowerId,
+              wasChain: this._hadChainInDrag || this.selectedTowerIds.length > 1,
+            });
+          }
         }
 
         this.tapSelectedIds = [];
@@ -1022,6 +1148,7 @@ export class PointerController {
       originTowerId: hasSelection ? this.tapSelectedIds[0] : null,
       hoverTowerId: this.hoverTowerId,
       hoverUpgradeTowerId: this.hoverUpgradeTowerId,
+      hoverRallyCancelTowerId: this.hoverRallyCancelTowerId,
       targetTower,
       isSnapped: Boolean(targetTower),
       isCancel: false,
