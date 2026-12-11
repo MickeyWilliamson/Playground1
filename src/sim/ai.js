@@ -53,6 +53,19 @@ export class AIController {
     }
   }
 
+  addFaction(faction, personality = 'balanced') {
+    if (!faction || faction === 'neutral') return;
+    if (!this.personalities[faction]) {
+      this.personalities[faction] = AI_PERSONALITIES[personality] ? personality : 'balanced';
+      this.timers[faction] = 0.45 + this.rng() * 0.35;
+    }
+  }
+
+  removeFaction(faction) {
+    delete this.personalities[faction];
+    delete this.timers[faction];
+  }
+
   step(sim, dt) {
     if (sim.status !== 'playing') return;
 

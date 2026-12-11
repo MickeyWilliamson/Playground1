@@ -59,31 +59,59 @@ export class GameSim {
     this.arenaWidth = this.mapDef.arenaWidth || SIM_CONFIG.arenaWidth;
     this.arenaHeight = this.mapDef.arenaHeight || SIM_CONFIG.arenaHeight;
 
-    // Assign remaining primary colors to CPU slots (1 CPU in 1v1, 2 CPUs in 3-way)
-    const otherFactions = FACTIONS.filter((f) => f !== this.playerFaction);
-    let orderedOthers = otherFactions;
-    if (this.mode === '1v1') {
-      if (options.rivalFaction && otherFactions.includes(options.rivalFaction)) {
-        orderedOthers = [
-          options.rivalFaction,
-          otherFactions.find((f) => f !== options.rivalFaction),
-        ];
-      } else if (this.rng() < 0.5) {
-        orderedOthers = [otherFactions[1], otherFactions[0]];
+    this.isMultiplayer = Boolean(options.isMultiplayer);
+    this.remoteCommandHandler =
+      typeof options.remoteCommandHandler === 'function' ? options.remoteCommandHandler : null;
+
+    // Assign primary colors to slots (supports explicit slotFactions for multiplayer sync)
+    if (
+      Array.isArray(options.slotFactions) &&
+      options.slotFactions.length >= 2 &&
+      FACTIONS.includes(options.slotFactions[0]) &&
+      FACTIONS.includes(options.slotFactions[1])
+    ) {
+      const f0 = options.slotFactions[0];
+      const f1 = options.slotFactions[1];
+      const f2 =
+        options.slotFactions[2] && FACTIONS.includes(options.slotFactions[2])
+          ? options.slotFactions[2]
+          : FACTIONS.find((f) => f !== f0 && f !== f1);
+      this.slotFactions = [f0, f1, f2];
+    } else {
+      const otherFactions = FACTIONS.filter((f) => f !== this.playerFaction);
+      let orderedOthers = otherFactions;
+      if (this.mode === '1v1') {
+        if (options.rivalFaction && otherFactions.includes(options.rivalFaction)) {
+          orderedOthers = [
+            options.rivalFaction,
+            otherFactions.find((f) => f !== options.rivalFaction),
+          ];
+        } else if (this.rng() < 0.5) {
+          orderedOthers = [otherFactions[1], otherFactions[0]];
+        }
       }
+      this.slotFactions = [this.playerFaction, orderedOthers[0], orderedOthers[1]];
     }
 
-    this.slotFactions = [this.playerFaction, orderedOthers[0], orderedOthers[1]];
     this.activeFactions =
-      this.mode === '1v1' ? [this.playerFaction, orderedOthers[0]] : [...this.slotFactions];
-    const cpuFactions =
-      this.mode === '1v1' ? [orderedOthers[0]] : [orderedOthers[0], orderedOthers[1]];
-    const aiPool = this.aiControlsPlayer ? this.activeFactions : cpuFactions;
+      this.mode === '1v1' ? [this.slotFactions[0], this.slotFactions[1]] : [...this.slotFactions];
+
+    const rawHumans = Array.isArray(options.humanFactions)
+      ? options.humanFactions.filter((f) => this.activeFactions.includes(f))
+      : this.aiControlsPlayer
+        ? []
+        : [this.playerFaction];
+    this.humanFactions = new Set(rawHumans);
+
+    const aiPool = this.aiControlsPlayer
+      ? [...this.activeFactions]
+      : this.activeFactions.filter((f) => !this.humanFactions.has(f));
     this.cpuPersonalities = assignCpuPersonalities(aiPool, this.rng);
 
-    this.ai = this.disableAi
-      ? null
-      : new AIController(this.difficultyId, this.cpuPersonalities, this.rng);
+    this.ai =
+      this.disableAi || aiPool.length === 0
+        ? null
+        : new AIController(this.difficultyId, this.cpuPersonalities, this.rng);
     this.spatialHash = new SpatialHash(SIM_CONFIG.spatialCellSize);
 
     this.nextTroopId = 1;
@@ -454,6 +482,10 @@ export class GameSim {
    */
   upgradeTower(faction, towerId) {
     if (!this.canUpgradeTower(faction, towerId)) return false;
+    if (this.remoteCommandHandler && faction === this.playerFaction) {
+      this.remoteCommandHandler({ type: 'upgrade', towerId });
+      return true;
+    }
     const tower = this.towersById.get(towerId);
     const cost = tower.upgradeCost;
 
@@ -505,6 +537,12 @@ export class GameSim {
     const source = this.towersById.get(sourceId);
     if (!source || source.owner !== faction) return false;
 
+    if (this.remoteCommandHandler && faction === this.playerFaction) {
+      const normalizedTarget = targetId == null || targetId === sourceId ? null : targetId;
+      this.remoteCommandHandler({ type: 'rally', sourceId, targetId: normalizedTarget });
+      return true;
+    }
+
     if (targetId == null || targetId === sourceId) {
       const hadRally = source.rallyTargetId != null;
       source.rallyTargetId = null;
@@ -545,6 +583,10 @@ export class GameSim {
    * Clears all persistent Supply / Rally lines belonging to `faction`.
    */
   clearAllRallies(faction) {
+    if (this.remoteCommandHandler && faction === this.playerFaction) {
+      this.remoteCommandHandler({ type: 'clear_rallies' });
+      return;
+    }
     for (let i = 0; i < this.towers.length; i++) {
       const t = this.towers[i];
       if (t.owner === faction && t.rallyTargetId != null) {
@@ -575,6 +617,30 @@ export class GameSim {
 
     let totalLaunched = 0;
     const uniqueSources = [...new Set(sourceTowerIds)];
+
+    if (this.remoteCommandHandler && faction === this.playerFaction) {
+      const validIds = [];
+      let estimated = 0;
+      for (let s = 0; s < uniqueSources.length; s++) {
+        const srcId = uniqueSources[s];
+        if (srcId === targetTowerId) continue;
+        const source = this.towersById.get(srcId);
+        if (!source || source.owner !== faction || source.garrison <= minReserve) continue;
+        validIds.push(srcId);
+        const rawCount =
+          frac >= 0.999 ? source.garrison : Math.max(1, Math.floor(source.garrison * frac));
+        estimated += Math.min(rawCount, source.garrison - minReserve);
+      }
+      if (validIds.length > 0 && estimated > 0) {
+        this.remoteCommandHandler({
+          type: 'launch',
+          sourceIds: validIds,
+          targetId: targetTowerId,
+          fraction: frac,
+        });
+      }
+      return estimated;
+    }
 
     for (let s = 0; s < uniqueSources.length; s++) {
       const srcId = uniqueSources[s];
@@ -1325,8 +1391,8 @@ export class GameSim {
     const playerAlive = aliveFactions.includes(this.playerFaction);
     const aliveEnemies = aliveFactions.filter((f) => f !== this.playerFaction);
 
-    if (this.aiControlsPlayer) {
-      // In attract mode / 3-AI simulations, play through to a full 1v1 finale
+    if (this.aiControlsPlayer || this.isMultiplayer) {
+      // In attract mode & online multiplayer, play through until <= 1 faction remains
       if (aliveFactions.length <= 1) {
         this.winnerFaction = aliveFactions.length === 1 ? aliveFactions[0] : null;
         this.status = this.winnerFaction === this.playerFaction ? 'victory' : 'defeat';
@@ -1358,6 +1424,355 @@ export class GameSim {
         winner: this.playerFaction,
         stars: this.computeStars(),
       });
+    }
+  }
+
+  /**
+   * Hands a disconnected human player's faction over to AI mid-match on the Host.
+   */
+  handOverFactionToAi(faction) {
+    if (!FACTIONS.includes(faction)) return false;
+    this.humanFactions.delete(faction);
+    if (!this.ai) {
+      this.cpuPersonalities[faction] = 'balanced';
+      this.ai = new AIController(this.difficultyId, { [faction]: 'balanced' }, this.rng);
+    } else {
+      this.cpuPersonalities[faction] = 'balanced';
+      this.ai.addFaction(faction, 'balanced');
+    }
+    return true;
+  }
+
+  /**
+   * Converts a Guest's synchronized GameSim into a live local match vs CPU
+   * if the Host disconnects mid-match and the Guest chooses to continue playing.
+   */
+  convertToLocalVsAi() {
+    this.remoteCommandHandler = null;
+    this.isMultiplayer = false;
+    this.disableAi = false;
+    this.suppressEndConditions = false;
+    this.humanFactions = new Set([this.playerFaction]);
+
+    const cpuPool = this.activeFactions.filter(
+      (f) => f !== this.playerFaction && !this.eliminatedFactions.has(f)
+    );
+    this.cpuPersonalities = assignCpuPersonalities(cpuPool, this.rng);
+    this.ai =
+      cpuPool.length > 0
+        ? new AIController(this.difficultyId, this.cpuPersonalities, this.rng)
+        : null;
+    this._recountGarrisons();
+  }
+
+  /**
+   * Produces a compact JSON-friendly authoritative snapshot for ~20 Hz streaming
+   * from Host to Guests.
+   */
+  exportSnapshot(events = []) {
+    const fCode = (f) => (f === 'red' ? 0 : f === 'yellow' ? 1 : f === 'blue' ? 2 : 3);
+    const zCode = (t) => (t === 'orange' ? 0 : t === 'green' ? 1 : 2);
+    const r1 = (n) => Math.round(n * 10) / 10;
+    const r2 = (n) => Math.round(n * 100) / 100;
+
+    const tw = [];
+    for (let i = 0; i < this.towers.length; i++) {
+      const t = this.towers[i];
+      tw.push([
+        t.id,
+        fCode(t.owner),
+        t.tier,
+        t.garrison,
+        t.rallyTargetId == null ? -1 : t.rallyTargetId,
+        r2(t.shieldFlash),
+        r2(t.captureFlash),
+        r2(t.upgradeFlash),
+        r2(t.hitRecoil),
+        t.contestColor ? fCode(t.contestColor) : -1,
+        r2(t.contestAmount || 0),
+        t.canUpgrade ? 1 : 0,
+      ]);
+    }
+
+    const tr = [];
+    for (let i = 0; i < this.troops.length; i++) {
+      const u = this.troops[i];
+      if (!u.alive) continue;
+      tr.push([
+        u.id,
+        fCode(u.owner),
+        r1(u.x),
+        r1(u.y),
+        r1(u.vx),
+        r1(u.vy),
+        u.state === 'orbiting' ? 0 : 1,
+        u.state === 'orbiting' ? (u.towerId ?? -1) : (u.targetTowerId ?? -1),
+      ]);
+    }
+
+    const zn = [];
+    for (let i = 0; i < this.zones.length; i++) {
+      const z = this.zones[i];
+      zn.push([
+        z.id,
+        zCode(z.type),
+        r1(z.x),
+        r1(z.y),
+        Math.round(z.radius),
+        r2(z.life),
+        r2(z.maxLife),
+        z.dominantFaction ? fCode(z.dominantFaction) : -1,
+      ]);
+    }
+
+    const bm = [];
+    for (let i = 0; i < this.beams.length; i++) {
+      const b = this.beams[i];
+      bm.push([
+        b.id,
+        fCode(b.owner),
+        r1(b.x1),
+        r1(b.y1),
+        r1(b.x2),
+        r1(b.y2),
+        r2(b.life),
+        r2(b.maxLife),
+      ]);
+    }
+
+    const mo = [
+      r1(this.momentum.red?.value || 0),
+      r2(this.momentum.red?.overdriveLeft || 0),
+      r1(this.momentum.yellow?.value || 0),
+      r2(this.momentum.yellow?.overdriveLeft || 0),
+      r1(this.momentum.blue?.value || 0),
+      r2(this.momentum.blue?.overdriveLeft || 0),
+    ];
+
+    const elim = [];
+    for (const f of this.eliminatedFactions) {
+      elim.push(fCode(f));
+    }
+
+    return {
+      el: r2(this.elapsed),
+      st: this.status === 'playing' ? 0 : 1,
+      wn: this.winnerFaction ? fCode(this.winnerFaction) : -1,
+      elims: elim,
+      tw,
+      tr,
+      zn,
+      bm,
+      mo,
+      ev: events,
+    };
+  }
+
+  /**
+   * Applies an authoritative Host snapshot onto a Guest's local GameSim instance,
+   * preserving smooth interpolation targets for troops between 20 Hz updates.
+   */
+  applySnapshot(snap) {
+    if (!snap || typeof snap !== 'object') return [];
+    const decodeFac = (c) => (c === 0 ? 'red' : c === 1 ? 'yellow' : c === 2 ? 'blue' : 'neutral');
+    const decodeZone = (c) => (c === 0 ? 'orange' : c === 1 ? 'green' : 'purple');
+
+    this.elapsed = Number(snap.el) || this.elapsed;
+
+    if (Array.isArray(snap.elims)) {
+      this.eliminatedFactions.clear();
+      for (let i = 0; i < snap.elims.length; i++) {
+        const f = decodeFac(snap.elims[i]);
+        if (f !== 'neutral') this.eliminatedFactions.add(f);
+      }
+    }
+
+    if (Array.isArray(snap.tw)) {
+      for (let i = 0; i < snap.tw.length; i++) {
+        const row = snap.tw[i];
+        const tower = this.towersById.get(row[0]);
+        if (!tower) continue;
+        tower.owner = decodeFac(row[1]);
+        const nextTier = row[2] || 1;
+        if (tower.tier !== nextTier) {
+          tower.tier = nextTier;
+          this._applyTowerTierStats(tower);
+        }
+        tower.garrison = row[3] || 0;
+        tower.rallyTargetId = row[4] >= 0 ? row[4] : null;
+        tower.shieldFlash = row[5] || 0;
+        tower.captureFlash = row[6] || 0;
+        tower.upgradeFlash = row[7] || 0;
+        tower.hitRecoil = row[8] || 0;
+        tower.contestColor = row[9] >= 0 ? decodeFac(row[9]) : null;
+        tower.contestAmount = row[10] || 0;
+        tower.canUpgrade = Boolean(row[11]);
+      }
+    }
+
+    // Reconcile live troops with smooth visual interpolation targets
+    const prevById = new Map();
+    for (let i = 0; i < this.troops.length; i++) {
+      prevById.set(this.troops[i].id, this.troops[i]);
+    }
+    const nextTroops = [];
+    if (Array.isArray(snap.tr)) {
+      for (let i = 0; i < snap.tr.length; i++) {
+        const row = snap.tr[i];
+        const id = row[0];
+        const owner = decodeFac(row[1]);
+        const tx = row[2];
+        const ty = row[3];
+        const vx = row[4];
+        const vy = row[5];
+        const state = row[6] === 0 ? 'orbiting' : 'transit';
+        const refId = row[7] >= 0 ? row[7] : null;
+        const prev = prevById.get(id);
+        if (prev) {
+          prev.owner = owner;
+          prev.vx = vx;
+          prev.vy = vy;
+          prev.state = state;
+          prev.towerId = state === 'orbiting' ? refId : null;
+          prev.targetTowerId = state === 'transit' ? refId : null;
+          prev.alive = true;
+          prev._netX = tx;
+          prev._netY = ty;
+          // Snap immediately if far (e.g. tab resumed), else smoothly converge in stepGuestVisuals
+          if (Math.hypot(tx - prev.x, ty - prev.y) > 95) {
+            prev.x = tx;
+            prev.y = ty;
+          }
+          nextTroops.push(prev);
+        } else {
+          nextTroops.push({
+            id,
+            owner,
+            x: tx,
+            y: ty,
+            _netX: tx,
+            _netY: ty,
+            vx,
+            vy,
+            state,
+            towerId: state === 'orbiting' ? refId : null,
+            targetTowerId: state === 'transit' ? refId : null,
+            alive: true,
+            radius: SIM_CONFIG.troopRadius,
+            orbitRadius: 46,
+            orbitAngle: 0,
+            orbitSpeed: 1.5,
+            orbitDir: 1,
+            launchSpeedMult: 1.0,
+            waypoints: null,
+            waypointIdx: 0,
+          });
+        }
+      }
+    }
+    this.troops = nextTroops;
+
+    if (Array.isArray(snap.zn)) {
+      this.zones = snap.zn.map((row) => {
+        const type = decodeZone(row[1]);
+        return {
+          id: row[0],
+          type,
+          color: RESONANCE_ZONES[type]?.color || '#ffffff',
+          x: row[2],
+          y: row[3],
+          radius: row[4],
+          life: row[5],
+          maxLife: row[6],
+          dominantFaction: row[7] >= 0 ? decodeFac(row[7]) : null,
+        };
+      });
+    }
+
+    if (Array.isArray(snap.bm)) {
+      this.beams = snap.bm.map((row) => ({
+        id: row[0],
+        owner: decodeFac(row[1]),
+        x1: row[2],
+        y1: row[3],
+        x2: row[4],
+        y2: row[5],
+        life: row[6],
+        maxLife: row[7],
+      }));
+    }
+
+    if (Array.isArray(snap.mo) && snap.mo.length >= 6) {
+      this.momentum.red.value = snap.mo[0];
+      this.momentum.red.overdriveLeft = snap.mo[1];
+      this.momentum.yellow.value = snap.mo[2];
+      this.momentum.yellow.overdriveLeft = snap.mo[3];
+      this.momentum.blue.value = snap.mo[4];
+      this.momentum.blue.overdriveLeft = snap.mo[5];
+    }
+
+    const events = Array.isArray(snap.ev) ? snap.ev.map((e) => ({ ...e })) : [];
+    if (snap.st === 1 && this.status === 'playing') {
+      this.winnerFaction = snap.wn >= 0 ? decodeFac(snap.wn) : null;
+      this.status = this.winnerFaction === this.playerFaction ? 'victory' : 'defeat';
+      let foundGameOver = false;
+      for (let i = 0; i < events.length; i++) {
+        if (events[i].type === 'game_over') {
+          events[i].status = this.status;
+          events[i].winner = this.winnerFaction;
+          foundGameOver = true;
+        }
+      }
+      if (!foundGameOver) {
+        events.push({
+          type: 'game_over',
+          status: this.status,
+          winner: this.winnerFaction,
+          stars: 0,
+        });
+      }
+    }
+
+    return events;
+  }
+
+  /**
+   * Smoothly dead-reckons & interpolates troop positions and decays visual timers
+   * on Guest clients at 60fps between 20 Hz authoritative Host snapshots.
+   */
+  stepGuestVisuals(dt) {
+    const safeDt = Math.min(0.05, Math.max(0, dt || 0));
+    const blend = Math.min(1, safeDt * 18);
+
+    for (let i = 0; i < this.troops.length; i++) {
+      const u = this.troops[i];
+      if (!u.alive) continue;
+      if (typeof u._netX === 'number' && typeof u._netY === 'number') {
+        u._netX += u.vx * safeDt;
+        u._netY += u.vy * safeDt;
+        u.x += (u._netX - u.x) * blend;
+        u.y += (u._netY - u.y) * blend;
+      } else {
+        u.x += u.vx * safeDt;
+        u.y += u.vy * safeDt;
+      }
+    }
+
+    for (let i = 0; i < this.towers.length; i++) {
+      const t = this.towers[i];
+      if (t.shieldFlash > 0) t.shieldFlash = Math.max(0, t.shieldFlash - safeDt * 2.5);
+      if (t.captureFlash > 0) t.captureFlash = Math.max(0, t.captureFlash - safeDt * 1.9);
+      if (t.upgradeFlash > 0) t.upgradeFlash = Math.max(0, t.upgradeFlash - safeDt * 1.6);
+      if (t.hitRecoil > 0) t.hitRecoil = Math.max(0, t.hitRecoil - safeDt * 4.5);
+    }
+
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      this.beams[i].life -= safeDt;
+      if (this.beams[i].life <= 0) this.beams.splice(i, 1);
+    }
+
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      this.zones[i].life = Math.max(0, this.zones[i].life - safeDt);
     }
   }
 }

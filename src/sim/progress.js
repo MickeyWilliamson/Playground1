@@ -279,6 +279,7 @@ const DEFAULT_SETTINGS = {
   muted: false,
   backgroundStyle: 'vibrant', // 'vibrant' | 'minimal'
   colorblindMode: false,
+  playerName: '',
 };
 
 export function loadSettings() {
@@ -305,6 +306,7 @@ export function loadSettings() {
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_SETTINGS.muted,
       backgroundStyle: parsed.backgroundStyle === 'minimal' ? 'minimal' : 'vibrant',
       colorblindMode: Boolean(parsed.colorblindMode),
+      playerName: typeof parsed.playerName === 'string' ? parsed.playerName.slice(0, 14) : '',
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

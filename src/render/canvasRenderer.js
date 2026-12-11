@@ -154,6 +154,7 @@ export class CanvasRenderer {
 
     this.mode = 'start'; // 'start' | 'playing' | 'gameover'
     this.isPortrait = false;
+    this.flipView180 = false;
     this.cameraRot = 0;
     this.scale = 1;
     this.camScreenX = 0;
@@ -191,6 +192,14 @@ export class CanvasRenderer {
 
   setColorblindMode(enabled) {
     this.colorblindMode = Boolean(enabled);
+  }
+
+  setFlipView180(enabled) {
+    const next = Boolean(enabled);
+    if (this.flipView180 !== next) {
+      this.flipView180 = next;
+      this._updateCamera();
+    }
   }
 
   randomizeBackdrop(seed = null) {
@@ -289,9 +298,10 @@ export class CanvasRenderer {
     const viewportPortrait = aspect < 0.95;
 
     this.isPortrait = viewportPortrait;
-    // Pure rigid -90° camera rotation in portrait keeps every tower, distance,
-    // and wave identical on rotation while rotating towers & UI cleanly upright.
-    this.cameraRot = viewportPortrait ? -Math.PI * 0.5 : 0;
+    // Pure rigid -90° camera rotation in portrait (+ optional 180° flip for 1v1 online guest)
+    // keeps every tower, distance, and wave identical while keeping towers & UI upright.
+    const baseRot = viewportPortrait ? -Math.PI * 0.5 : 0;
+    this.cameraRot = baseRot + (this.flipView180 ? Math.PI : 0);
 
     const isCompactPortrait = viewportPortrait && this.width < 640;
     const isCompactLandscape = !viewportPortrait && this.height < 520;
@@ -321,8 +331,8 @@ export class CanvasRenderer {
     const availW = Math.max(120, this.width - safeSide * 2);
     const availH = Math.max(120, this.height - safeTop - safeBottom);
 
-    const effW = this.cameraRot !== 0 ? this.arenaHeight : this.arenaWidth;
-    const effH = this.cameraRot !== 0 ? this.arenaWidth : this.arenaHeight;
+    const effW = viewportPortrait ? this.arenaHeight : this.arenaWidth;
+    const effH = viewportPortrait ? this.arenaWidth : this.arenaHeight;
 
     this.scale = Math.min(availW / effW, availH / effH);
     this.camScreenX = safeSide + availW * 0.5;
