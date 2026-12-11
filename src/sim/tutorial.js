@@ -18,32 +18,18 @@ export const TUTORIAL_MAP = {
   arenaWidth: SIM_CONFIG.arenaWidth,
   arenaHeight: SIM_CONFIG.arenaHeight,
   towers: [
-    // Tower 0: Player starting Forge
-    { x: 360, y: 620, slot: 0, archetype: 'forge', startTroops: 18 },
+    // Tower 0: Player starting Forge (bottom-left in portrait, far-left in landscape)
+    { x: 255, y: 660, slot: 0, archetype: 'forge', startTroops: 18 },
     // Tower 1: Nearby neutral Forge (Step 1 target)
-    { x: 680, y: 640, slot: null, archetype: 'forge', startTroops: 8 },
-    // Tower 2: Upper neutral Forge (Step 2 target)
-    { x: 720, y: 320, slot: null, archetype: 'forge', startTroops: 10 },
+    { x: 540, y: 680, slot: null, archetype: 'forge', startTroops: 8 },
+    // Tower 2: Upper-mid neutral Forge (Step 2 target)
+    { x: 560, y: 290, slot: null, archetype: 'forge', startTroops: 10 },
     // Tower 3: Neutral Prism Triangle (Archetype showcase)
-    { x: 1040, y: 640, slot: null, archetype: 'prism', startTroops: 8 },
+    { x: 875, y: 670, slot: null, archetype: 'prism', startTroops: 8 },
     // Tower 4: Neutral Bastion Square (Archetype showcase)
-    { x: 1040, y: 320, slot: null, archetype: 'bastion', startTroops: 10 },
-    // Tower 5: Rival Forge (Step 5 finale target)
-    { x: 1320, y: 480, slot: 1, archetype: 'forge', startTroops: 14 },
-  ],
-  portraitTowers: [
-    // Tower 0: Player starting Forge (bottom-left thumb zone)
-    { x: 265, y: 1300, slot: 0, archetype: 'forge', startTroops: 18 },
-    // Tower 1: Nearby neutral Forge (Step 1 target)
-    { x: 685, y: 1235, slot: null, archetype: 'forge', startTroops: 8 },
-    // Tower 2: Mid-left neutral Forge (Step 2 target)
-    { x: 270, y: 970, slot: null, archetype: 'forge', startTroops: 10 },
-    // Tower 3: Mid-right Prism Triangle
-    { x: 695, y: 925, slot: null, archetype: 'prism', startTroops: 8 },
-    // Tower 4: Upper-left Bastion Square
-    { x: 295, y: 660, slot: null, archetype: 'bastion', startTroops: 10 },
-    // Tower 5: Rival Forge (below Tutorial Step Card on all portrait phones)
-    { x: 655, y: 495, slot: 1, archetype: 'forge', startTroops: 14 },
+    { x: 885, y: 290, slot: null, archetype: 'bastion', startTroops: 10 },
+    // Tower 5: Rival Forge (Step 5 finale — clears Tutorial Step Card in portrait!)
+    { x: 1175, y: 480, slot: 1, archetype: 'forge', startTroops: 14 },
   ],
   obstacles: [],
 };
@@ -519,9 +505,9 @@ export class TutorialDirector {
         totalSteps: this.totalSteps,
         title: 'Supply / Rally Lines',
         instruction: isTouch
-          ? 'Link a Supply Line from your back Forge to the front: tap RALLY below then drag, or drag and press-and-hold 0.55s on the target.'
-          : 'Link a Supply Line from your back Forge to the front: right-drag, hold-drag 0.55s on the target, or click RALLY below.',
-        subtip: 'Supply lines automatically feed troops forward so backline towers never sit idle.',
+          ? 'Link a Supply Line from your back Forge to the front: tap RALLY then drag, or hold-drag 0.55s on target. Tap ✕ on any line (or STOP below) to cancel it anytime.'
+          : 'Link a Supply Line from your back Forge to the front: right-drag, hold-drag 0.55s on target, or click RALLY. Click ✕ on any line (or right-click tower) to stop it.',
+        subtip: 'Supply lines feed troops automatically — tap ✕ on any active line to cut it.',
         checks: [{ label: 'Link a Supply / Rally line', done: rallyDone }],
         highlightTowerIds: [p0, targetId],
         guideArrow: { fromId: p0, toId: targetId, style: 'rally' },

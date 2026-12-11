@@ -119,6 +119,7 @@ const btnSpeed = document.getElementById('btn-speed');
 const btnMute = document.getElementById('btn-mute');
 const btnPause = document.getElementById('btn-pause');
 const btnRally = document.getElementById('btn-rally');
+const btnClearRally = document.getElementById('btn-clear-rally');
 const btnSelectAll = document.getElementById('btn-select-all');
 const btnHapticsToggle = document.getElementById('btn-haptics-toggle');
 
@@ -174,6 +175,9 @@ const pointer = new PointerController(
       }
     },
     onRallySet: (sources, targetId) => {
+      if (targetId == null) {
+        audio.playCancel();
+      }
       if (state.rallyMode) {
         state.rallyMode = false;
         pointer.setRallyMode(false);
@@ -881,6 +885,22 @@ function syncHud() {
     }
   }
 
+  // Sync contextual STOP RALLY pill whenever 1+ player supply lines are active
+  if (btnClearRally) {
+    let activeRallies = 0;
+    const towers = state.sim.towers || [];
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i];
+      if (t.owner === state.sim.playerFaction && t.rallyTargetId != null) {
+        activeRallies++;
+      }
+    }
+    btnClearRally.classList.toggle('hidden', activeRallies === 0);
+    if (activeRallies > 0) {
+      btnClearRally.textContent = activeRallies > 1 ? `✕ STOP (${activeRallies})` : '✕ STOP';
+    }
+  }
+
   // Auto-dismiss first-wave control hint after first command (outside tutorial)
   if (
     !state.isTutorial &&
@@ -987,6 +1007,16 @@ btnRally.addEventListener('click', () => {
   pointer.setRallyMode(state.rallyMode);
   updateRallyUI();
 });
+
+if (btnClearRally) {
+  btnClearRally.addEventListener('click', () => {
+    audio.unlock();
+    const cleared = pointer.clearActiveRallies();
+    if (cleared > 0) {
+      syncHud();
+    }
+  });
+}
 
 btnSelectAll.addEventListener('click', () => {
   audio.unlock();
@@ -1255,12 +1285,7 @@ function handleViewportLayoutChange() {
   const desired = renderer.getDesiredLayout();
   if (state.sim && typeof state.sim.setLayoutMode === 'function' && state.sim.layout !== desired) {
     state.sim.setLayoutMode(desired);
-    particles.clear();
-    renderer.clearTransientVisuals();
     pointer.reset();
-    renderer.arenaWidth = state.sim.arenaWidth;
-    renderer.arenaHeight = state.sim.arenaHeight;
-    renderer.resize();
   }
 }
 

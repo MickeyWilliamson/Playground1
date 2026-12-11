@@ -523,6 +523,19 @@ body {
   box-shadow: 0 0 14px rgba(255, 245, 168, 0.3);
 }
 
+.cmd-stop-rally-btn {
+  background: rgba(255, 51, 71, 0.2);
+  border-color: rgba(255, 138, 149, 0.72);
+  color: #ffb3bc;
+  white-space: nowrap;
+}
+
+.cmd-stop-rally-btn:hover {
+  background: rgba(255, 51, 71, 0.36);
+  border-color: #ffffff;
+  color: #ffffff;
+}
+
 /* =========================================================================
    REAL VIDEO GAME TITLE SCREEN (FULL-BLEED OVER LIVE 3-WAY AI SKIRMISH)
    ========================================================================= */
@@ -1939,19 +1952,25 @@ body {
 
   .command-bar {
     padding: 4px 5px;
-    gap: 4px;
+    gap: 2px;
+    max-width: calc(100vw - 12px);
   }
 
   .ratio-btn,
   .cmd-toggle-btn {
     min-height: 44px;
-    padding: 0 10px;
-    font-size: 0.82rem;
+    padding: 0 8px;
+    font-size: 0.78rem;
+    gap: 4px;
+  }
+
+  .cmd-stop-rally-btn {
+    padding: 0 9px;
   }
 
   .cmd-svg {
-    width: 15px;
-    height: 15px;
+    width: 14px;
+    height: 14px;
   }
 
   .title-screen {
@@ -2167,8 +2186,14 @@ body {
 
   .ratio-btn,
   .cmd-toggle-btn {
-    padding: 0 8px;
-    font-size: 0.78rem;
+    padding: 0 6px;
+    font-size: 0.72rem;
+    gap: 3px;
+  }
+
+  .cmd-svg {
+    width: 12px;
+    height: 12px;
   }
 }
 
