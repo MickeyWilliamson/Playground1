@@ -6,11 +6,28 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
     />
-    <title>PRIMAL COLOR</title>
+    <title>PRIMAL COLOR — Geometric Tower-Capture Strategy</title>
     <meta
       name="description"
-      content="Fast-paced luminous abstract tower-capture strategy. Command Red, Yellow, and Blue armies across geometric arenas."
+      content="Fast-paced geometric tower-capture strategy. Command Red, Yellow, and Blue armies, trigger chromatic zones, and conquer daily arenas on mobile or desktop."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="PRIMAL COLOR — Geometric Tower-Capture Strategy" />
+    <meta
+      property="og:description"
+      content="Fast-paced geometric tower-capture strategy. Play 3-Way FFA, 1v1 Duels, Random Arenas & Daily Challenges free in your browser."
+    />
+    <meta property="og:url" content="https://mickeywilliamson.github.io/Playground1/" />
+    <meta property="og:image" content="https://mickeywilliamson.github.io/Playground1/icons/og-banner.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PRIMAL COLOR" />
+    <meta
+      name="twitter:description"
+      content="Command Red, Yellow & Blue armies across geometric arenas. 3-Way FFA, 1v1 Duels & Daily Challenges."
+    />
+    <meta name="twitter:image" content="https://mickeywilliamson.github.io/Playground1/icons/og-banner.png" />
     <meta name="theme-color" content="#05070E" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -71,13 +88,13 @@
             </div>
             <div class="balance-counts">
               <span class="count-chip count-red" id="chip-red">
-                <i class="mini-dot dot-red"></i><strong id="count-red">14</strong>
+                <i class="mini-dot dot-red"></i><span class="cb-mark" aria-hidden="true">╱</span><strong id="count-red">14</strong>
               </span>
               <span class="count-chip count-yellow" id="chip-yellow">
-                <i class="mini-dot dot-yellow"></i><strong id="count-yellow">14</strong>
+                <i class="mini-dot dot-yellow"></i><span class="cb-mark" aria-hidden="true">••</span><strong id="count-yellow">14</strong>
               </span>
               <span class="count-chip count-blue" id="chip-blue">
-                <i class="mini-dot dot-blue"></i><strong id="count-blue">14</strong>
+                <i class="mini-dot dot-blue"></i><span class="cb-mark" aria-hidden="true">✚</span><strong id="count-blue">14</strong>
               </span>
             </div>
           </div>
@@ -166,6 +183,12 @@
 
         <!-- Subtle Event Toast (anchored below top-center territory bar, never collides with hint) -->
         <div id="event-toast" class="event-toast hidden" role="status" aria-live="polite"></div>
+
+        <!-- Snappy 1.5s READY → FIGHT Start Banner -->
+        <div id="intro-banner" class="intro-banner hidden" aria-live="assertive">
+          <div id="intro-banner-text" class="intro-banner-text">READY</div>
+          <div id="intro-banner-sub" class="intro-banner-sub">Spot your home base</div>
+        </div>
 
         <!-- Bottom-Center Micro-Dock: Send % + Rally Toggle + Select All + Auto-Dismiss Hint -->
         <div class="hud-bottom-dock">
@@ -278,54 +301,65 @@
         </div>
 
         <div class="title-dock">
-          <!-- Tactile Glowing Primary-Color Orbs -->
-          <div id="color-picker" class="orb-picker" role="radiogroup" aria-label="Choose faction color">
-            <button
-              type="button"
-              class="faction-orb orb-red active"
-              data-color="red"
-              role="radio"
-              aria-checked="true"
-              aria-label="Red Faction"
-              title="Command Red"
-            >
-              <span class="orb-ring"></span>
-              <span class="orb-core"></span>
-            </button>
-            <button
-              type="button"
-              class="faction-orb orb-yellow"
-              data-color="yellow"
-              role="radio"
-              aria-checked="false"
-              aria-label="Yellow Faction"
-              title="Command Yellow"
-            >
-              <span class="orb-ring"></span>
-              <span class="orb-core"></span>
-            </button>
-            <button
-              type="button"
-              class="faction-orb orb-blue"
-              data-color="blue"
-              role="radio"
-              aria-checked="false"
-              aria-label="Blue Faction"
-              title="Command Blue"
-            >
-              <span class="orb-ring"></span>
-              <span class="orb-core"></span>
-            </button>
-          </div>
+          <!-- Row 1: Faction Orbs + Compact 3-WAY | 1v1 Mode Switch -->
+          <div class="title-top-controls">
+            <div id="color-picker" class="orb-picker" role="radiogroup" aria-label="Choose faction color">
+              <button
+                type="button"
+                class="faction-orb orb-red active"
+                data-color="red"
+                role="radio"
+                aria-checked="true"
+                aria-label="Red Faction"
+                title="Command Red"
+              >
+                <span class="orb-ring"></span>
+                <span class="orb-core"></span>
+              </button>
+              <button
+                type="button"
+                class="faction-orb orb-yellow"
+                data-color="yellow"
+                role="radio"
+                aria-checked="false"
+                aria-label="Yellow Faction"
+                title="Command Yellow"
+              >
+                <span class="orb-ring"></span>
+                <span class="orb-core"></span>
+              </button>
+              <button
+                type="button"
+                class="faction-orb orb-blue"
+                data-color="blue"
+                role="radio"
+                aria-checked="false"
+                aria-label="Blue Faction"
+                title="Command Blue"
+              >
+                <span class="orb-ring"></span>
+                <span class="orb-core"></span>
+              </button>
+            </div>
 
-          <!-- Sleek Horizontal Snap-Scroll 6-Arena Carousel -->
-          <div class="arena-carousel-wrap">
-            <div id="map-picker" class="arena-carousel" role="radiogroup" aria-label="Select Arena">
-              <!-- Populated dynamically with widescreen geometric mini-map SVGs & saved stars -->
+            <div id="mode-picker" class="mode-pills" role="radiogroup" aria-label="Match mode">
+              <button type="button" class="mode-chip active" data-mode="3way" role="radio" aria-checked="true">
+                3-WAY
+              </button>
+              <button type="button" class="mode-chip" data-mode="1v1" role="radio" aria-checked="false">
+                1v1
+              </button>
             </div>
           </div>
 
-          <!-- Unified Action Bar: Difficulty Chips + Kinetic PLAY CTA + Tutorial + Utility Icons -->
+          <!-- Sleek Horizontal Snap-Scroll Arena Carousel (6 Handcrafted + Random Arena) -->
+          <div class="arena-carousel-wrap">
+            <div id="map-picker" class="arena-carousel" role="radiogroup" aria-label="Select Arena">
+              <!-- Populated dynamically with geometric mini-map SVGs & saved stars -->
+            </div>
+          </div>
+
+          <!-- Unified Action Bar: Difficulty Chips + Kinetic PLAY CTA + Daily + Tutorial + Utility Icons -->
           <div class="title-action-row">
             <div
               id="difficulty-picker"
@@ -356,6 +390,17 @@
                 <polygon points="5,3 17,10 5,17" fill="currentColor" />
               </svg>
               <span>PLAY</span>
+            </button>
+
+            <button
+              id="btn-daily"
+              class="daily-cta"
+              type="button"
+              title="Play today's seeded Daily Prism Challenge"
+            >
+              <span class="daily-star" aria-hidden="true">★</span>
+              <span id="daily-btn-label">DAILY</span>
+              <span id="daily-streak-pill" class="daily-streak-pill hidden"></span>
             </button>
 
             <button
@@ -722,6 +767,25 @@
             </div>
 
             <div class="setting-row">
+              <span>Background Style</span>
+              <div id="bg-style-picker" class="mini-seg" role="radiogroup" aria-label="Background style">
+                <button type="button" class="mini-seg-btn active" data-bg-style="vibrant" role="radio" aria-checked="true">
+                  Vibrant
+                </button>
+                <button type="button" class="mini-seg-btn" data-bg-style="minimal" role="radio" aria-checked="false">
+                  Minimal
+                </button>
+              </div>
+            </div>
+
+            <div class="setting-row">
+              <span>Colorblind Marks</span>
+              <button id="btn-colorblind-toggle" class="toggle-pill" type="button" aria-pressed="false">
+                OFF
+              </button>
+            </div>
+
+            <div class="setting-row">
               <span>Match Speed</span>
               <div id="speed-picker" class="mini-seg">
                 <button type="button" class="mini-seg-btn active" data-speed="1">1×</button>
@@ -753,6 +817,35 @@
             <button id="btn-resume" class="play-cta modal-primary hidden" type="button">RESUME</button>
             <button id="btn-restart-match" class="glass-btn hidden" type="button">Restart</button>
             <button id="btn-back-setup" class="glass-btn hidden" type="button">Arenas</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- One-Time First-Visit Onboarding Nudge Modal -->
+      <section
+        id="screen-onboarding"
+        class="glass-backdrop hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="onboard-title"
+      >
+        <div class="glass-modal gameover-modal">
+          <div class="gameover-badge">WELCOME TO PRIMAL COLOR</div>
+          <div class="tut-done-shapes" aria-hidden="true">
+            <span class="shape-ico shape-circle"></span>
+            <span class="shape-ico shape-tri"></span>
+            <span class="shape-ico shape-sq"></span>
+          </div>
+          <h2 id="onboard-title" class="gameover-title">FIRST TIME PLAYING?</h2>
+          <p class="gameover-sub">
+            Learn dragging, canceling, tower upgrades &amp; supply lines in a quick 60-second playable Bootcamp — or jump straight into Easy!
+          </p>
+          <div class="modal-actions">
+            <button id="btn-onboard-tutorial" class="play-cta modal-primary" type="button">
+              <span class="play-sheen" aria-hidden="true"></span>
+              <span>PLAY 60s BOOTCAMP</span>
+            </button>
+            <button id="btn-onboard-skip" class="glass-btn" type="button">Jump Right In</button>
           </div>
         </div>
       </section>
@@ -802,6 +895,9 @@
           <div id="cpu-reveal" class="cpu-reveal"></div>
 
           <div class="modal-actions">
+            <button id="btn-share-result" class="glass-btn share-result-btn hidden" type="button">
+              SHARE RESULT &amp; LINK
+            </button>
             <button id="btn-next-arena" class="play-cta modal-primary hidden" type="button">
               <span class="play-sheen" aria-hidden="true"></span>
               <span>NEXT ARENA</span>

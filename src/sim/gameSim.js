@@ -20,20 +20,37 @@ import {
   getSecondaryId,
   getTowerTierConfig,
 } from '../config.js';
-import { getMapById, projectMapForLayout } from './maps.js';
+import {
+  adaptMapForMode,
+  createSeededRng,
+  generateRandomMap,
+  getMapById,
+  projectMapForLayout,
+} from './maps.js';
 import { SpatialHash, getTowerShieldInterval, resolveTroopCombat } from './combat.js';
 import { buildNavGraph, randomOrbitParams, stepSteering } from './steering.js';
 import { AIController, assignCpuPersonalities } from './ai.js';
 
 export class GameSim {
   constructor(options = {}) {
-    this.rng = options.rng || Math.random;
+    this.seed = options.seed ? String(options.seed) : null;
+    this.rng = options.rng || (this.seed ? createSeededRng(`sim-${this.seed}`) : Math.random);
+    this.mode = options.mode === '1v1' ? '1v1' : '3way';
     this.playerFaction = FACTIONS.includes(options.playerFaction)
       ? options.playerFaction
       : 'red';
     this.difficultyId = options.difficulty || 'normal';
     this.layout = options.layout === 'portrait' ? 'portrait' : 'landscape';
-    this.baseMapDef = options.mapDef || getMapById(options.mapId || 'classic_triad');
+
+    let rawMap = options.mapDef || null;
+    if (!rawMap) {
+      if (options.mapId === 'random') {
+        rawMap = generateRandomMap(this.seed || 'PRIMAL1', this.mode);
+      } else {
+        rawMap = getMapById(options.mapId || 'classic_triad');
+      }
+    }
+    this.baseMapDef = adaptMapForMode(rawMap, this.mode);
     this.mapDef = projectMapForLayout(this.baseMapDef, this.layout);
     this.aiControlsPlayer = Boolean(options.aiControlsPlayer);
     this.disableAi = Boolean(options.disableAi);
@@ -42,13 +59,27 @@ export class GameSim {
     this.arenaWidth = this.mapDef.arenaWidth || SIM_CONFIG.arenaWidth;
     this.arenaHeight = this.mapDef.arenaHeight || SIM_CONFIG.arenaHeight;
 
-    // Assign the two remaining primary colors to the two CPU slots
-    const cpuFactions = FACTIONS.filter((f) => f !== this.playerFaction);
-    this.slotFactions = [this.playerFaction, cpuFactions[0], cpuFactions[1]];
-    this.cpuPersonalities = assignCpuPersonalities(
-      this.aiControlsPlayer ? FACTIONS : cpuFactions,
-      this.rng
-    );
+    // Assign remaining primary colors to CPU slots (1 CPU in 1v1, 2 CPUs in 3-way)
+    const otherFactions = FACTIONS.filter((f) => f !== this.playerFaction);
+    let orderedOthers = otherFactions;
+    if (this.mode === '1v1') {
+      if (options.rivalFaction && otherFactions.includes(options.rivalFaction)) {
+        orderedOthers = [
+          options.rivalFaction,
+          otherFactions.find((f) => f !== options.rivalFaction),
+        ];
+      } else if (this.rng() < 0.5) {
+        orderedOthers = [otherFactions[1], otherFactions[0]];
+      }
+    }
+
+    this.slotFactions = [this.playerFaction, orderedOthers[0], orderedOthers[1]];
+    this.activeFactions =
+      this.mode === '1v1' ? [this.playerFaction, orderedOthers[0]] : [...this.slotFactions];
+    const cpuFactions =
+      this.mode === '1v1' ? [orderedOthers[0]] : [orderedOthers[0], orderedOthers[1]];
+    const aiPool = this.aiControlsPlayer ? this.activeFactions : cpuFactions;
+    this.cpuPersonalities = assignCpuPersonalities(aiPool, this.rng);
 
     this.ai = this.disableAi
       ? null

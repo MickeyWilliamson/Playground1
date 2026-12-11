@@ -9,7 +9,14 @@ function createEmptyProgress() {
   return {
     version: 2,
     tutorialCompleted: false,
+    onboardingSeen: false,
     maps: {},
+    daily: {
+      completedDates: {},
+      streak: 0,
+      bestStreak: 0,
+      lastCompletedDate: null,
+    },
     totals: {
       matches: 0,
       wins: 0,
@@ -39,10 +46,22 @@ export function loadProgress() {
     if (!raw) return createEmptyProgress();
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return createEmptyProgress();
+    const dailyRaw = parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {};
     return {
       version: 2,
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
+      onboardingSeen: Boolean(parsed.onboardingSeen || parsed.tutorialCompleted),
       maps: parsed.maps && typeof parsed.maps === 'object' ? parsed.maps : {},
+      daily: {
+        completedDates:
+          dailyRaw.completedDates && typeof dailyRaw.completedDates === 'object'
+            ? dailyRaw.completedDates
+            : {},
+        streak: Number(dailyRaw.streak) || 0,
+        bestStreak: Number(dailyRaw.bestStreak) || 0,
+        lastCompletedDate:
+          typeof dailyRaw.lastCompletedDate === 'string' ? dailyRaw.lastCompletedDate : null,
+      },
       totals: {
         matches: Number(parsed.totals?.matches) || 0,
         wins: Number(parsed.totals?.wins) || 0,
@@ -70,13 +89,88 @@ export function hasCompletedTutorial() {
   return Boolean(loadProgress().tutorialCompleted);
 }
 
-export function markTutorialCompleted() {
+export function hasSeenOnboarding() {
+  const p = loadProgress();
+  return Boolean(p.onboardingSeen || p.tutorialCompleted || (p.totals?.matches || 0) > 0);
+}
+
+export function markOnboardingSeen() {
   const progress = loadProgress();
-  if (!progress.tutorialCompleted) {
-    progress.tutorialCompleted = true;
+  if (!progress.onboardingSeen) {
+    progress.onboardingSeen = true;
     saveProgress(progress);
   }
   return progress;
+}
+
+export function markTutorialCompleted() {
+  const progress = loadProgress();
+  if (!progress.tutorialCompleted || !progress.onboardingSeen) {
+    progress.tutorialCompleted = true;
+    progress.onboardingSeen = true;
+    saveProgress(progress);
+  }
+  return progress;
+}
+
+function getPreviousDateKey(dateKey) {
+  const [y, m, d] = String(dateKey || '').split('-').map(Number);
+  if (!y || !m || !d) return null;
+  const dt = new Date(Date.UTC(y, m - 1, d - 1));
+  const py = dt.getUTCFullYear();
+  const pm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const pd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${py}-${pm}-${pd}`;
+}
+
+export function getDailyStatus(dateKey) {
+  const progress = loadProgress();
+  const daily = progress.daily || {};
+  const rec = dateKey ? daily.completedDates?.[dateKey] : null;
+  const prevKey = getPreviousDateKey(dateKey);
+  const streakActive =
+    daily.lastCompletedDate === dateKey || daily.lastCompletedDate === prevKey;
+  return {
+    completed: Boolean(rec),
+    stars: Number(rec?.stars) || 0,
+    bestTimeSec: typeof rec?.bestTimeSec === 'number' ? rec.bestTimeSec : null,
+    streak: streakActive ? Number(daily.streak) || 0 : 0,
+    bestStreak: Number(daily.bestStreak) || 0,
+  };
+}
+
+export function recordDailyVictory({ dateKey, stars = 1, elapsedSec = 0 } = {}) {
+  const progress = loadProgress();
+  if (!dateKey) return getDailyStatus(dateKey);
+  const daily = progress.daily;
+  const safeStars = Math.max(1, Math.min(3, Math.round(stars || 1)));
+  const safeElapsed = Number(Math.max(0, Number(elapsedSec) || 0).toFixed(1));
+  const prev = daily.completedDates[dateKey];
+  const prevKey = getPreviousDateKey(dateKey);
+
+  if (!prev) {
+    if (daily.lastCompletedDate === prevKey) {
+      daily.streak = (Number(daily.streak) || 0) + 1;
+    } else if (daily.lastCompletedDate !== dateKey) {
+      daily.streak = 1;
+    }
+    daily.lastCompletedDate = dateKey;
+    if (daily.streak > (Number(daily.bestStreak) || 0)) {
+      daily.bestStreak = daily.streak;
+    }
+    daily.completedDates[dateKey] = {
+      stars: safeStars,
+      bestTimeSec: safeElapsed,
+    };
+  } else {
+    if (safeStars > (Number(prev.stars) || 0)) prev.stars = safeStars;
+    if (prev.bestTimeSec == null || safeElapsed < prev.bestTimeSec) {
+      prev.bestTimeSec = safeElapsed;
+    }
+  }
+
+  saveProgress(progress);
+  return getDailyStatus(dateKey);
 }
 
 export function getMapBest(progress, mapId) {
@@ -108,6 +202,7 @@ export function recordMatchResult({
   const safeStars = victory ? Math.max(1, Math.min(3, Math.round(stars || 1))) : 0;
   const safeElapsed = Math.max(0, Number(elapsedSec) || 0);
 
+  progress.onboardingSeen = true;
   progress.totals.matches += 1;
   progress.totals.captures += Math.max(0, Number(captures) || 0);
   progress.totals.upgrades += Math.max(0, Number(upgrades) || 0);
@@ -116,7 +211,7 @@ export function recordMatchResult({
   let isNewBest = false;
   let bestTime = null;
 
-  if (mapId) {
+  if (mapId && mapId !== 'random') {
     if (!progress.maps[mapId]) {
       progress.maps[mapId] = {
         bestStars: 0,
@@ -161,6 +256,8 @@ export function recordMatchResult({
     }
 
     bestTime = mapRec.bestTimeSec;
+  } else if (victory) {
+    progress.totals.wins += 1;
   }
 
   saveProgress(progress);
@@ -180,6 +277,8 @@ const DEFAULT_SETTINGS = {
   ambientVolume: 0.45,
   hapticsEnabled: true,
   muted: false,
+  backgroundStyle: 'vibrant', // 'vibrant' | 'minimal'
+  colorblindMode: false,
 };
 
 export function loadSettings() {
@@ -204,6 +303,8 @@ export function loadSettings() {
           ? parsed.hapticsEnabled
           : DEFAULT_SETTINGS.hapticsEnabled,
       muted: typeof parsed.muted === 'boolean' ? parsed.muted : DEFAULT_SETTINGS.muted,
+      backgroundStyle: parsed.backgroundStyle === 'minimal' ? 'minimal' : 'vibrant',
+      colorblindMode: Boolean(parsed.colorblindMode),
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

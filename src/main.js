@@ -9,13 +9,24 @@ import {
   FACTION_LABELS,
   SIM_CONFIG,
 } from './config.js';
-import { MAPS } from './sim/maps.js';
+import {
+  MAPS,
+  adaptMapForMode,
+  generateRandomMap,
+  getDailyChallengeConfig,
+  getTodayDateKey,
+  makeRandomSeedCode,
+} from './sim/maps.js';
 import { GameSim } from './sim/gameSim.js';
 import {
+  getDailyStatus,
   hasCompletedTutorial,
+  hasSeenOnboarding,
   loadProgress,
   loadSettings,
+  markOnboardingSeen,
   markTutorialCompleted,
+  recordDailyVictory,
   recordMatchResult,
   saveSettings,
 } from './sim/progress.js';
@@ -30,7 +41,13 @@ const SPEEDS = [1, 1.5, 2];
 const state = {
   playerFaction: 'red',
   mapId: MAPS[0].id,
+  matchMode: '3way', // '3way' | '1v1'
   difficulty: 'normal',
+  randomSeed: makeRandomSeedCode(),
+  activeMatchSeed: null,
+  isDailyMatch: false,
+  dailyConfig: null,
+  loadedFromChallengeUrl: false,
   gameSpeed: 1,
   sendFraction: 0.5,
   rallyMode: false,
@@ -44,6 +61,11 @@ const state = {
   lastTutorialStepIndex: -1,
   lastTutorialRenderSig: '',
   tutorialGraduated: false,
+  introCountdown: 0,
+  introFightAnnounced: false,
+  lastWinShareData: null,
+  backgroundStyle: 'vibrant',
+  colorblindMode: false,
   sim: null,
   accumulator: 0,
   lastFrameTime: 0,
@@ -76,6 +98,9 @@ const chipBlueEl = document.getElementById('chip-blue');
 
 const controlHintEl = document.getElementById('control-hint');
 const eventToastEl = document.getElementById('event-toast');
+const introBannerEl = document.getElementById('intro-banner');
+const introBannerTextEl = document.getElementById('intro-banner-text');
+const introBannerSubEl = document.getElementById('intro-banner-sub');
 
 // Interactive Tutorial DOM References
 const tutorialHudEl = document.getElementById('tutorial-hud');
@@ -92,6 +117,7 @@ const btnTutBackTitle = document.getElementById('btn-tut-back-title');
 const screenStartEl = document.getElementById('screen-start');
 const screenGuideEl = document.getElementById('screen-guide');
 const screenSettingsEl = document.getElementById('screen-settings');
+const screenOnboardingEl = document.getElementById('screen-onboarding');
 const screenGameoverEl = document.getElementById('screen-gameover');
 
 // Field Guide Modal Controls
@@ -104,13 +130,20 @@ const btnGuideTutorial = document.getElementById('btn-guide-tutorial');
 const btnSettingsGuide = document.getElementById('btn-settings-guide');
 
 const colorPickerEl = document.getElementById('color-picker');
+const modePickerEl = document.getElementById('mode-picker');
 const mapPickerEl = document.getElementById('map-picker');
 const difficultyPickerEl = document.getElementById('difficulty-picker');
+const bgStylePickerEl = document.getElementById('bg-style-picker');
 const speedPickerEl = document.getElementById('speed-picker');
 const ratioPickerEl = document.getElementById('ratio-picker');
 
 const btnPlay = document.getElementById('btn-play');
+const btnDaily = document.getElementById('btn-daily');
+const dailyBtnLabelEl = document.getElementById('daily-btn-label');
+const dailyStreakPillEl = document.getElementById('daily-streak-pill');
 const btnTutorial = document.getElementById('btn-tutorial');
+const btnOnboardTutorial = document.getElementById('btn-onboard-tutorial');
+const btnOnboardSkip = document.getElementById('btn-onboard-skip');
 const btnTitleGuide = document.getElementById('btn-title-guide');
 const btnHudGuide = document.getElementById('btn-hud-guide');
 const btnStartSettings = document.getElementById('btn-start-settings');
@@ -122,11 +155,13 @@ const btnRally = document.getElementById('btn-rally');
 const btnClearRally = document.getElementById('btn-clear-rally');
 const btnSelectAll = document.getElementById('btn-select-all');
 const btnHapticsToggle = document.getElementById('btn-haptics-toggle');
+const btnColorblindToggle = document.getElementById('btn-colorblind-toggle');
 
 const btnCloseSettings = document.getElementById('btn-close-settings');
 const btnResume = document.getElementById('btn-resume');
 const btnRestartMatch = document.getElementById('btn-restart-match');
 const btnBackSetup = document.getElementById('btn-back-setup');
+const btnShareResult = document.getElementById('btn-share-result');
 const btnNextArena = document.getElementById('btn-next-arena');
 const btnRematch = document.getElementById('btn-rematch');
 const btnGameoverSetup = document.getElementById('btn-gameover-setup');
@@ -154,7 +189,7 @@ const audio = new SynthAudio();
 
 const pointer = new PointerController(
   canvas,
-  () => (state.screen === 'playing' ? state.sim : null),
+  () => (state.screen === 'playing' && state.introCountdown <= 0.35 ? state.sim : null),
   (cx, cy) => renderer.screenToArena(cx, cy),
   {
     onSelectAdd: (chainCount, tower) => {
@@ -283,8 +318,45 @@ function getSavedMapStats(progress, mapId, difficulty) {
   return { stars: 0, bestTime: null };
 }
 
+function renderArenaMiniSvg(mapDef, slotColors) {
+  const aw = mapDef.arenaWidth || 1600;
+  const ah = mapDef.arenaHeight || 960;
+  const sx = 160 / aw;
+  const sy = 96 / ah;
+
+  const obsSvg = (mapDef.obstacles || [])
+    .map(
+      (o) =>
+        `<line x1="${(o.ax * sx).toFixed(1)}" y1="${(o.ay * sy).toFixed(1)}" x2="${(o.bx * sx).toFixed(1)}" y2="${(o.by * sy).toFixed(1)}" stroke="#6F7D9B" stroke-width="4.2" stroke-linecap="round" opacity="0.82" />`
+    )
+    .join('');
+
+  const towerSvg = (mapDef.towers || [])
+    .map((t) => {
+      const cx = (t.x * sx).toFixed(1);
+      const cy = (t.y * sy).toFixed(1);
+      const fill = t.slot !== null && t.slot !== undefined ? slotColors[t.slot] : '#7B87A0';
+      const r = t.slot !== null && t.slot !== undefined ? 5.2 : 4.1;
+      const arch = t.archetype || 'forge';
+      if (arch === 'prism') {
+        const x = Number(cx);
+        const y = Number(cy);
+        return `<polygon points="${x},${(y - r * 1.15).toFixed(1)} ${(x + r * 1.08).toFixed(1)},${(y + r * 0.85).toFixed(1)} ${(x - r * 1.08).toFixed(1)},${(y + r * 0.85).toFixed(1)}" fill="${fill}" />`;
+      }
+      if (arch === 'bastion') {
+        const x = Number(cx);
+        const y = Number(cy);
+        return `<rect x="${(x - r * 0.92).toFixed(1)}" y="${(y - r * 0.92).toFixed(1)}" width="${(r * 1.84).toFixed(1)}" height="${(r * 1.84).toFixed(1)}" rx="1.6" fill="${fill}" />`;
+      }
+      return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" />`;
+    })
+    .join('');
+
+  return `<svg class="arena-preview-svg" viewBox="0 0 160 96" aria-hidden="true">${obsSvg}${towerSvg}</svg>`;
+}
+
 /**
- * Generates sleek widescreen geometric mini-map SVG cards for the 6-arena carousel.
+ * Generates sleek widescreen geometric mini-map SVG cards for the 6 handcrafted arenas + Random Arena.
  */
 function buildMapPicker() {
   mapPickerEl.innerHTML = '';
@@ -292,59 +364,24 @@ function buildMapPicker() {
   const others = ['red', 'yellow', 'blue'].filter((f) => f !== state.playerFaction);
   const slotColors = [COLORS[state.playerFaction], COLORS[others[0]], COLORS[others[1]]];
 
-  MAPS.forEach((m) => {
+  MAPS.forEach((rawMap) => {
+    const m = adaptMapForMode(rawMap, state.matchMode);
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `arena-card${m.id === state.mapId ? ' active' : ''}`;
-    btn.dataset.mapId = m.id;
+    btn.className = `arena-card${rawMap.id === state.mapId ? ' active' : ''}`;
+    btn.dataset.mapId = rawMap.id;
     btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-checked', String(m.id === state.mapId));
+    btn.setAttribute('aria-checked', String(rawMap.id === state.mapId));
 
-    const aw = m.arenaWidth || 1600;
-    const ah = m.arenaHeight || 960;
-    const sx = 160 / aw;
-    const sy = 96 / ah;
-
-    const obsSvg = (m.obstacles || [])
-      .map(
-        (o) =>
-          `<line x1="${(o.ax * sx).toFixed(1)}" y1="${(o.ay * sy).toFixed(1)}" x2="${(o.bx * sx).toFixed(1)}" y2="${(o.by * sy).toFixed(1)}" stroke="#6F7D9B" stroke-width="4.2" stroke-linecap="round" opacity="0.82" />`
-      )
-      .join('');
-
-    const towerSvg = (m.towers || [])
-      .map((t) => {
-        const cx = (t.x * sx).toFixed(1);
-        const cy = (t.y * sy).toFixed(1);
-        const fill = t.slot !== null && t.slot !== undefined ? slotColors[t.slot] : '#7B87A0';
-        const r = t.slot !== null && t.slot !== undefined ? 5.2 : 4.1;
-        const arch = t.archetype || 'forge';
-        if (arch === 'prism') {
-          const x = Number(cx);
-          const y = Number(cy);
-          return `<polygon points="${x},${(y - r * 1.15).toFixed(1)} ${(x + r * 1.08).toFixed(1)},${(y + r * 0.85).toFixed(1)} ${(x - r * 1.08).toFixed(1)},${(y + r * 0.85).toFixed(1)}" fill="${fill}" />`;
-        }
-        if (arch === 'bastion') {
-          const x = Number(cx);
-          const y = Number(cy);
-          return `<rect x="${(x - r * 0.92).toFixed(1)}" y="${(y - r * 0.92).toFixed(1)}" width="${(r * 1.84).toFixed(1)}" height="${(r * 1.84).toFixed(1)}" rx="1.6" fill="${fill}" />`;
-        }
-        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" />`;
-      })
-      .join('');
-
-    const saved = getSavedMapStats(progress, m.id, state.difficulty);
+    const saved = getSavedMapStats(progress, rawMap.id, state.difficulty);
     const starsHtml = [1, 2, 3]
       .map((n) => `<span class="${n <= saved.stars ? 'lit' : ''}">★</span>`)
       .join('');
-    const metaRight = saved.bestTime != null ? formatTime(saved.bestTime) : m.difficultyTag || '';
+    const metaRight = saved.bestTime != null ? formatTime(saved.bestTime) : rawMap.difficultyTag || '';
 
     btn.innerHTML = `
-      <svg class="arena-preview-svg" viewBox="0 0 160 96" aria-hidden="true">
-        ${obsSvg}
-        ${towerSvg}
-      </svg>
-      <span class="arena-card-name">${m.name}</span>
+      ${renderArenaMiniSvg(m, slotColors)}
+      <span class="arena-card-name">${rawMap.name}</span>
       <span class="arena-card-foot">
         <span class="arena-stars" aria-label="${saved.stars} stars">${starsHtml}</span>
         <span class="arena-tag">${metaRight}</span>
@@ -354,13 +391,47 @@ function buildMapPicker() {
     btn.addEventListener('click', () => {
       audio.unlock();
       audio.playUiClick();
-      state.mapId = m.id;
+      state.mapId = rawMap.id;
+      state.isDailyMatch = false;
       updateMapSelectionUI();
       createAttractSim();
       btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
     });
     mapPickerEl.appendChild(btn);
   });
+
+  // 7th Card: Procedural Seeded Random Arena (tap again while selected to reshuffle!)
+  const rndMap = generateRandomMap(state.randomSeed, state.matchMode);
+  const rndBtn = document.createElement('button');
+  rndBtn.type = 'button';
+  rndBtn.className = `arena-card arena-card-random${state.mapId === 'random' ? ' active' : ''}`;
+  rndBtn.dataset.mapId = 'random';
+  rndBtn.setAttribute('role', 'radio');
+  rndBtn.setAttribute('aria-checked', String(state.mapId === 'random'));
+  rndBtn.innerHTML = `
+    ${renderArenaMiniSvg(rndMap, slotColors)}
+    <span class="arena-card-name">Random Arena</span>
+    <span class="arena-card-foot">
+      <span class="arena-tag">↻ ${state.randomSeed}</span>
+      <span class="arena-tag">${state.matchMode === '1v1' ? '1v1' : '3-WAY'}</span>
+    </span>
+  `;
+  rndBtn.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    if (state.mapId === 'random') {
+      state.randomSeed = makeRandomSeedCode();
+      buildMapPicker();
+    } else {
+      state.mapId = 'random';
+      updateMapSelectionUI();
+    }
+    state.isDailyMatch = false;
+    createAttractSim();
+    const activeCard = mapPickerEl.querySelector('.arena-card[data-map-id="random"]');
+    activeCard?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  });
+  mapPickerEl.appendChild(rndBtn);
 }
 
 function updateMapSelectionUI() {
@@ -369,6 +440,34 @@ function updateMapSelectionUI() {
     card.classList.toggle('active', active);
     card.setAttribute('aria-checked', String(active));
   });
+}
+
+function updateModeSelectionUI() {
+  if (!modePickerEl) return;
+  modePickerEl.querySelectorAll('.mode-chip').forEach((btn) => {
+    const active = btn.dataset.mode === state.matchMode;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-checked', String(active));
+  });
+}
+
+function updateDailyCtaUI() {
+  if (!btnDaily) return;
+  const cfg = getDailyChallengeConfig(getTodayDateKey());
+  const ds = getDailyStatus(cfg.dateKey);
+  btnDaily.classList.toggle('completed', ds.completed);
+  btnDaily.title = `${cfg.title}: ${cfg.mapLabel} (${cfg.mode === '1v1' ? '1v1' : '3-Way'} · ${cfg.difficulty})`;
+  if (dailyBtnLabelEl) {
+    dailyBtnLabelEl.textContent = ds.completed ? `✓ DAILY #${cfg.dayNumber}` : `DAILY #${cfg.dayNumber}`;
+  }
+  if (dailyStreakPillEl) {
+    if (ds.streak > 0) {
+      dailyStreakPillEl.textContent = `🔥${ds.streak}`;
+      dailyStreakPillEl.classList.remove('hidden');
+    } else {
+      dailyStreakPillEl.classList.add('hidden');
+    }
+  }
 }
 
 function updateColorSelectionUI() {
@@ -418,7 +517,7 @@ function updateMuteUI() {
 }
 
 /**
- * Spawns a REAL live 3-way AI-vs-AI skirmish behind the Title Screen so the arena
+ * Spawns a REAL live AI-vs-AI skirmish behind the Title Screen so the arena
  * fills 100% of the screen with glowing comet streams, clashes & Resonance Pools!
  */
 function createAttractSim() {
@@ -429,13 +528,15 @@ function createAttractSim() {
   state.attractResetTimer = 0;
 
   const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
-  const minWarmup = 260; // ~4.3s simulated so AIs are launching & clashing
-  const maxWarmup = 540; // ~9s cap so startup stays snappy
+  const minWarmup = 260;
+  const maxWarmup = 540;
   const particleStart = 180;
 
   const sim = new GameSim({
     playerFaction: state.playerFaction,
     mapId: state.mapId,
+    mode: state.matchMode,
+    seed: state.mapId === 'random' ? state.randomSeed : null,
     difficulty: 'hard',
     aiControlsPlayer: true,
     layout: renderer.getDesiredLayout(),
@@ -626,6 +727,11 @@ function startTutorial() {
   pointer.setSendFraction(0.5);
 
   state.isTutorial = true;
+  state.isDailyMatch = false;
+  state.dailyConfig = null;
+  state.introCountdown = 0;
+  state.introFightAnnounced = false;
+  if (introBannerEl) introBannerEl.classList.add('hidden');
   state.tutorialGraduated = false;
   state.lastTutorialStepIndex = 0;
   state.lastTutorialRenderSig = '';
@@ -654,6 +760,7 @@ function startTutorial() {
   screenStartEl.classList.add('hidden');
   screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
+  if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
   screenTutorialDoneEl.classList.add('hidden');
 
@@ -667,7 +774,22 @@ function startTutorial() {
   syncHud();
 }
 
-function startMatch() {
+function startDailyChallenge() {
+  const cfg = getDailyChallengeConfig(getTodayDateKey());
+  state.isDailyMatch = true;
+  state.dailyConfig = cfg;
+  state.mapId = cfg.mapId;
+  state.matchMode = cfg.mode;
+  state.difficulty = cfg.difficulty;
+  if (cfg.mapId === 'random') {
+    state.randomSeed = cfg.seed;
+  }
+  updateModeSelectionUI();
+  updateDifficultySelectionUI();
+  startMatch({ seedOverride: cfg.seed, isDaily: true, dailyConfig: cfg });
+}
+
+function startMatch(opts = {}) {
   audio.unlock();
   audio.playUiClick();
   particles.clear();
@@ -681,28 +803,52 @@ function startMatch() {
   state.tutorialGraduated = false;
   state.lastTutorialStepIndex = -1;
   state.lastTutorialRenderSig = '';
+  state.isDailyMatch = Boolean(opts.isDaily);
+  state.dailyConfig = opts.isDaily ? opts.dailyConfig || state.dailyConfig : null;
   pointer.setRallyMode(false);
   pointer.setSendFraction(state.sendFraction);
+
+  const matchSeed =
+    opts.seedOverride ||
+    (state.mapId === 'random' ? state.randomSeed : makeRandomSeedCode());
+  state.activeMatchSeed = matchSeed;
 
   state.sim = new GameSim({
     playerFaction: state.playerFaction,
     mapId: state.mapId,
+    mode: state.matchMode,
+    seed: matchSeed,
     difficulty: state.difficulty,
     layout: renderer.getDesiredLayout(),
   });
   state.accumulator = 0;
   state.combatHeat = 0;
   state.fireworkTimer = 0;
+  state.introCountdown = 1.45;
+  state.introFightAnnounced = false;
   state.screen = 'playing';
 
-  hudMapNameEl.textContent = state.sim.mapDef.name;
+  const modeTag = state.matchMode === '1v1' ? ' · 1v1' : '';
+  hudMapNameEl.textContent = state.isDailyMatch && state.dailyConfig
+    ? `${state.dailyConfig.title}${modeTag}`
+    : `${state.sim.mapDef.name}${modeTag}`;
   hudEl.classList.remove('hidden');
   if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
   screenStartEl.classList.add('hidden');
   screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
+  if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
   if (screenTutorialDoneEl) screenTutorialDoneEl.classList.add('hidden');
+
+  if (introBannerEl && introBannerTextEl && introBannerSubEl) {
+    introBannerEl.classList.remove('hidden', 'fight-pop');
+    introBannerTextEl.textContent = 'READY';
+    introBannerSubEl.textContent =
+      state.isDailyMatch && state.dailyConfig
+        ? `${state.dailyConfig.title} · ${state.dailyConfig.mapLabel}`
+        : `${FACTION_LABELS[state.playerFaction]} — Spot Your Base`;
+  }
 
   updateControlHintText();
   if (!state.hintDismissed) {
@@ -725,6 +871,10 @@ function openStartScreen() {
   pointer.reset();
   state.rallyMode = false;
   state.isTutorial = false;
+  state.isDailyMatch = false;
+  state.dailyConfig = null;
+  state.introCountdown = 0;
+  state.introFightAnnounced = false;
   state.tutorial = null;
   state.tutorialState = null;
   state.tutorialGraduated = false;
@@ -733,15 +883,19 @@ function openStartScreen() {
   state.screen = 'start';
   audio.setAmbientActive(false, 0);
   hudEl.classList.add('hidden');
+  if (introBannerEl) introBannerEl.classList.add('hidden');
   if (tutorialHudEl) tutorialHudEl.classList.add('hidden');
   controlHintEl.classList.add('hidden');
   eventToastEl.classList.add('hidden');
   screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
+  if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
   screenGameoverEl.classList.add('hidden');
   if (screenTutorialDoneEl) screenTutorialDoneEl.classList.add('hidden');
   screenStartEl.classList.remove('hidden');
   updateTutorialCtaUI();
+  updateDailyCtaUI();
+  updateModeSelectionUI();
   buildMapPicker();
   createAttractSim();
   renderer.resize();
@@ -774,8 +928,67 @@ function closeSettings() {
   }
 }
 
+function buildSharePayload({ isWin, stars, elapsedSec, dailyStatus }) {
+  const factionEmoji =
+    state.playerFaction === 'red' ? '🔴' : state.playerFaction === 'yellow' ? '🟡' : '🔵';
+  const starStr = '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars));
+  const modeLabel = state.matchMode === '1v1' ? '1v1' : '3-Way';
+  const diffLabel = state.difficulty.charAt(0).toUpperCase() + state.difficulty.slice(1);
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  const params = new URLSearchParams();
+  if (state.isDailyMatch && state.dailyConfig) {
+    params.set('daily', '1');
+  } else {
+    params.set('map', state.mapId);
+    params.set('mode', state.matchMode);
+    params.set('diff', state.difficulty);
+    if (state.activeMatchSeed) params.set('seed', state.activeMatchSeed);
+  }
+  const shareUrl = `${baseUrl}?${params.toString()}`;
+  const header =
+    state.isDailyMatch && state.dailyConfig
+      ? `PRIMAL COLOR · ${state.dailyConfig.title} (${modeLabel}) ${starStr}`
+      : `PRIMAL COLOR · ${state.sim.mapDef.name} (${modeLabel}) ${starStr}`;
+  const streakPart =
+    state.isDailyMatch && dailyStatus?.streak > 0 ? ` · 🔥${dailyStatus.streak} Streak` : '';
+  const line2 = `${factionEmoji} ${isWin ? 'Victory' : 'Battle'} in ${formatTime(elapsedSec)} (${diffLabel})${streakPart}`;
+  return {
+    title: 'Primal Color',
+    text: `${header}\n${line2}\nCan you beat my time? ${shareUrl}`,
+    url: shareUrl,
+  };
+}
+
+async function shareVictoryResult() {
+  if (!state.lastWinShareData) return;
+  audio.unlock();
+  audio.playUiClick();
+  const payload = state.lastWinShareData;
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      await navigator.share({ title: payload.title, text: payload.text });
+      showToast('Result Shared!', COLORS.green);
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+  }
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(payload.text);
+      showToast('Copied Result & Challenge Link!', COLORS.green);
+      return;
+    }
+  } catch {
+    // Fallback prompt below
+  }
+  showToast('Challenge link ready!', COLORS.yellow);
+}
+
 function showGameOver() {
   state.screen = 'gameover';
+  state.introCountdown = 0;
+  if (introBannerEl) introBannerEl.classList.add('hidden');
   pointer.reset();
   audio.setAmbientActive(false, 0);
   controlHintEl.classList.add('hidden');
@@ -795,11 +1008,37 @@ function showGameOver() {
     overdrives: state.sim.stats.overdrivesByPlayer || 0,
   });
 
-  gameoverBadgeEl.textContent = isWin ? 'VICTORY' : 'DEFEAT';
+  let dailyStatus = null;
+  if (isWin && state.isDailyMatch && state.dailyConfig) {
+    dailyStatus = recordDailyVictory({
+      dateKey: state.dailyConfig.dateKey,
+      stars,
+      elapsedSec: state.sim.elapsed,
+    });
+    updateDailyCtaUI();
+  }
+
+  gameoverBadgeEl.textContent =
+    state.isDailyMatch && state.dailyConfig
+      ? isWin
+        ? `${state.dailyConfig.title.toUpperCase()} CLEARED`
+        : state.dailyConfig.title.toUpperCase()
+      : isWin
+        ? 'VICTORY'
+        : 'DEFEAT';
   gameoverBadgeEl.style.background = isWin ? COLORS[state.playerFaction] : COLORS.neutral;
   gameoverBadgeEl.style.color =
     isWin && state.playerFaction === 'yellow' ? '#070912' : '#FFFFFF';
-  gameoverNewbestEl.classList.toggle('hidden', !(isWin && rec?.isNewBest));
+
+  const showNewBest =
+    isWin && (rec?.isNewBest || (state.isDailyMatch && dailyStatus?.streak > 0));
+  if (showNewBest) {
+    gameoverNewbestEl.textContent =
+      state.isDailyMatch && dailyStatus?.streak > 0
+        ? `🔥 ${dailyStatus.streak} DAY STREAK`
+        : 'NEW BEST';
+  }
+  gameoverNewbestEl.classList.toggle('hidden', !showNewBest);
 
   gameoverStarsEl.classList.toggle('hidden', !isWin);
   gameoverStarsEl.querySelectorAll('.star').forEach((el, idx) => {
@@ -816,7 +1055,7 @@ function showGameOver() {
   statUpgradesEl.textContent = String(state.sim.stats.upgradesByPlayer || 0);
   statClashesEl.textContent = String(state.sim.stats.clashes || 0);
 
-  // Reveal the two randomized CPU personalities
+  // Reveal the active CPU personalities
   cpuRevealEl.innerHTML = '';
   for (const [fac, persId] of Object.entries(state.sim.cpuPersonalities || {})) {
     const pill = document.createElement('span');
@@ -827,9 +1066,17 @@ function showGameOver() {
     cpuRevealEl.appendChild(pill);
   }
 
-  // Show NEXT ARENA CTA on victory if there's another map in sequence
+  // Share Result button on Victory
+  if (btnShareResult) {
+    state.lastWinShareData = isWin
+      ? buildSharePayload({ isWin, stars, elapsedSec: state.sim.elapsed, dailyStatus })
+      : null;
+    btnShareResult.classList.toggle('hidden', !isWin);
+  }
+
+  // Show NEXT ARENA CTA on standard victory if there's another map in sequence
   const curIdx = MAPS.findIndex((m) => m.id === state.mapId);
-  const hasNext = isWin && curIdx >= 0 && curIdx < MAPS.length - 1;
+  const hasNext = isWin && !state.isDailyMatch && curIdx >= 0 && curIdx < MAPS.length - 1;
   btnNextArena.classList.toggle('hidden', !hasNext);
   btnRematch.classList.toggle('modal-primary', !hasNext);
   btnRematch.classList.toggle('play-cta', !hasNext);
@@ -850,10 +1097,11 @@ function syncHud() {
   if (!state.sim) return;
   hudTimerEl.textContent = formatTime(state.sim.elapsed);
 
+  const activeSet = new Set(state.sim.activeFactions || ['red', 'yellow', 'blue']);
   const summary = state.sim.getFactionSummary();
-  const r = summary.red.troops;
-  const y = summary.yellow.troops;
-  const b = summary.blue.troops;
+  const r = activeSet.has('red') ? summary.red.troops : 0;
+  const y = activeSet.has('yellow') ? summary.yellow.troops : 0;
+  const b = activeSet.has('blue') ? summary.blue.troops : 0;
   const total = Math.max(1, r + y + b);
 
   barRedEl.style.width = `${(r / total) * 100}%`;
@@ -863,6 +1111,10 @@ function syncHud() {
   countRedEl.textContent = `${r}`;
   countYellowEl.textContent = `${y}`;
   countBlueEl.textContent = `${b}`;
+
+  chipRedEl.classList.toggle('hidden', !activeSet.has('red'));
+  chipYellowEl.classList.toggle('hidden', !activeSet.has('yellow'));
+  chipBlueEl.classList.toggle('hidden', !activeSet.has('blue'));
 
   chipRedEl.classList.toggle('eliminated', summary.red.towers === 0 && r === 0);
   chipYellowEl.classList.toggle('eliminated', summary.yellow.towers === 0 && y === 0);
@@ -967,6 +1219,20 @@ colorPickerEl.querySelectorAll('.faction-orb').forEach((btn) => {
   });
 });
 
+if (modePickerEl) {
+  modePickerEl.querySelectorAll('.mode-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      state.matchMode = btn.dataset.mode === '1v1' ? '1v1' : '3way';
+      state.isDailyMatch = false;
+      updateModeSelectionUI();
+      buildMapPicker();
+      createAttractSim();
+    });
+  });
+}
+
 difficultyPickerEl.querySelectorAll('.diff-chip').forEach((btn) => {
   btn.addEventListener('click', () => {
     audio.unlock();
@@ -1023,8 +1289,43 @@ btnSelectAll.addEventListener('click', () => {
   pointer.selectAllFriendly();
 });
 
-btnPlay.addEventListener('click', startMatch);
-if (btnTutorial) btnTutorial.addEventListener('click', startTutorial);
+btnPlay.addEventListener('click', () => {
+  if (!hasSeenOnboarding() && !state.loadedFromChallengeUrl && screenOnboardingEl) {
+    audio.unlock();
+    audio.playUiClick();
+    screenOnboardingEl.classList.remove('hidden');
+    return;
+  }
+  startMatch();
+});
+
+if (btnOnboardTutorial) {
+  btnOnboardTutorial.addEventListener('click', () => {
+    markOnboardingSeen();
+    if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
+    startTutorial();
+  });
+}
+
+if (btnOnboardSkip) {
+  btnOnboardSkip.addEventListener('click', () => {
+    markOnboardingSeen();
+    if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
+    startMatch();
+  });
+}
+
+if (screenOnboardingEl) {
+  screenOnboardingEl.addEventListener('click', (e) => {
+    if (e.target === screenOnboardingEl) {
+      screenOnboardingEl.classList.add('hidden');
+    }
+  });
+}
+
+if (btnDaily) btnDaily.addEventListener('click', startDailyChallenge);
+if (btnShareResult) btnShareResult.addEventListener('click', shareVictoryResult);
+if (btnTutorial) btnTutorial.addEventListener('click', () => { markOnboardingSeen(); startTutorial(); });
 if (btnTitleGuide) btnTitleGuide.addEventListener('click', () => openGuide('start'));
 if (btnHudGuide) btnHudGuide.addEventListener('click', () => openGuide('playing'));
 if (btnSettingsGuide) btnSettingsGuide.addEventListener('click', () => openGuide('settings'));
@@ -1080,10 +1381,14 @@ btnCloseSettings.addEventListener('click', closeSettings);
 btnResume.addEventListener('click', closeSettings);
 btnRestartMatch.addEventListener('click', () => {
   if (state.isTutorial) startTutorial();
-  else startMatch();
+  else if (state.isDailyMatch) startDailyChallenge();
+  else startMatch({ seedOverride: state.activeMatchSeed });
 });
 btnBackSetup.addEventListener('click', openStartScreen);
-btnRematch.addEventListener('click', startMatch);
+btnRematch.addEventListener('click', () => {
+  if (state.isDailyMatch) startDailyChallenge();
+  else startMatch({ seedOverride: state.mapId === 'random' ? state.randomSeed : null });
+});
 btnGameoverSetup.addEventListener('click', openStartScreen);
 
 btnNextArena.addEventListener('click', () => {
@@ -1091,6 +1396,7 @@ btnNextArena.addEventListener('click', () => {
   if (curIdx >= 0 && curIdx < MAPS.length - 1) {
     state.mapId = MAPS[curIdx + 1].id;
   }
+  state.isDailyMatch = false;
   startMatch();
 });
 
@@ -1116,12 +1422,39 @@ function updateHapticsUI(enabled) {
   btnHapticsToggle.textContent = enabled ? 'ON' : 'OFF';
 }
 
+function updateBackgroundStyleUI(style) {
+  const safe = style === 'minimal' ? 'minimal' : 'vibrant';
+  state.backgroundStyle = safe;
+  renderer.setBackgroundStyle(safe);
+  if (bgStylePickerEl) {
+    bgStylePickerEl.querySelectorAll('.mini-seg-btn').forEach((btn) => {
+      const active = btn.dataset.bgStyle === safe;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+}
+
+function updateColorblindUI(enabled) {
+  const on = Boolean(enabled);
+  state.colorblindMode = on;
+  renderer.setColorblindMode(on);
+  document.body.classList.toggle('colorblind-mode', on);
+  if (btnColorblindToggle) {
+    btnColorblindToggle.classList.toggle('active', on);
+    btnColorblindToggle.setAttribute('aria-pressed', String(on));
+    btnColorblindToggle.textContent = on ? 'ON' : 'OFF';
+  }
+}
+
 function applySavedSettings() {
   const saved = loadSettings();
   audio.setSfxVolume(saved.sfxVolume);
   audio.setAmbientVolume(saved.ambientVolume);
   audio.setMuted(saved.muted);
   pointer.setHapticsEnabled(saved.hapticsEnabled);
+  updateBackgroundStyleUI(saved.backgroundStyle);
+  updateColorblindUI(saved.colorblindMode);
 
   const sfxPct = Math.round(saved.sfxVolume * 100);
   const ambPct = Math.round(saved.ambientVolume * 100);
@@ -1153,6 +1486,28 @@ if (btnHapticsToggle) {
     saveSettings({ hapticsEnabled: next });
     if (next) pointer._vibrate?.(12);
     audio.playUiClick();
+  });
+}
+
+if (bgStylePickerEl) {
+  bgStylePickerEl.querySelectorAll('.mini-seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      const next = btn.dataset.bgStyle === 'minimal' ? 'minimal' : 'vibrant';
+      updateBackgroundStyleUI(next);
+      saveSettings({ backgroundStyle: next });
+    });
+  });
+}
+
+if (btnColorblindToggle) {
+  btnColorblindToggle.addEventListener('click', () => {
+    audio.unlock();
+    audio.playUiClick();
+    const next = !state.colorblindMode;
+    updateColorblindUI(next);
+    saveSettings({ colorblindMode: next });
   });
 }
 
@@ -1189,8 +1544,12 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  // Escape ALWAYS closes Guide or Settings modal cleanly (from Start screen OR active match)
+  // Escape ALWAYS closes Guide, Onboarding, or Settings modal cleanly
   if (e.key === 'Escape') {
+    if (screenOnboardingEl && !screenOnboardingEl.classList.contains('hidden')) {
+      screenOnboardingEl.classList.add('hidden');
+      return;
+    }
     if (screenGuideEl && !screenGuideEl.classList.contains('hidden')) {
       closeGuide();
       return;
@@ -1270,8 +1629,8 @@ window.addEventListener('keydown', (e) => {
     updateRallyUI();
     audio.playUiClick();
   } else if (e.key === 'R' && e.shiftKey) {
-    // Require Shift+R so accidental bare 'r' press never nukes a match (QA P2 fix)
     if (state.isTutorial) startTutorial();
+    else if (state.isDailyMatch) startDailyChallenge();
     else startMatch();
   }
 });
@@ -1303,35 +1662,60 @@ function frame(now) {
   state.lastFrameTime = now;
 
   if (state.screen === 'playing' && state.sim) {
-    state.accumulator += rawDt * state.gameSpeed;
-    const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
+    let simActive = true;
+    if (state.introCountdown > 0) {
+      state.introCountdown = Math.max(0, state.introCountdown - rawDt);
+      if (state.introCountdown > 0.35) {
+        simActive = false;
+      } else {
+        if (!state.introFightAnnounced) {
+          state.introFightAnnounced = true;
+          if (introBannerEl && introBannerTextEl && introBannerSubEl) {
+            introBannerEl.classList.add('fight-pop');
+            introBannerTextEl.textContent = 'FIGHT!';
+            introBannerSubEl.textContent = 'Capture the arena';
+          }
+          audio.playTutorialStepComplete?.();
+        }
+        if (state.introCountdown <= 0.001 && introBannerEl) {
+          introBannerEl.classList.add('hidden');
+        }
+      }
+    } else if (introBannerEl && !introBannerEl.classList.contains('hidden')) {
+      introBannerEl.classList.add('hidden');
+    }
 
-    let substeps = 0;
-    while (state.accumulator >= fixedDt && substeps < 6) {
-      state.sim.step(fixedDt);
-      state.accumulator -= fixedDt;
-      substeps++;
+    if (simActive) {
+      state.accumulator += rawDt * state.gameSpeed;
+      const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
 
-      const events = state.sim.drainEvents();
-      if (events.length > 0) {
-        handleMatchEvents(events);
+      let substeps = 0;
+      while (state.accumulator >= fixedDt && substeps < 6) {
+        state.sim.step(fixedDt);
+        state.accumulator -= fixedDt;
+        substeps++;
+
+        const events = state.sim.drainEvents();
+        if (events.length > 0) {
+          handleMatchEvents(events);
+        }
+
+        if (state.isTutorial && state.tutorial && state.screen === 'playing') {
+          state.tutorialState = state.tutorial.step(fixedDt, events);
+        }
       }
 
       if (state.isTutorial && state.tutorial && state.screen === 'playing') {
-        state.tutorialState = state.tutorial.step(fixedDt, events);
+        syncTutorialHud();
       }
-    }
 
-    if (state.isTutorial && state.tutorial && state.screen === 'playing') {
-      syncTutorialHud();
+      state.combatHeat = Math.max(0, state.combatHeat - rawDt * 0.22);
+      audio.setAmbientActive(state.screen === 'playing', state.combatHeat);
+      particles.step(rawDt * state.gameSpeed);
     }
-
-    state.combatHeat = Math.max(0, state.combatHeat - rawDt * 0.22);
-    audio.setAmbientActive(state.screen === 'playing', state.combatHeat);
-    particles.step(rawDt * state.gameSpeed);
     syncHud();
   } else if (state.screen === 'start' && state.sim) {
-    // Live full-bleed 3-way AI skirmish behind Title Screen
+    // Live full-bleed AI skirmish behind Title Screen
     if (state.sim.status === 'playing') {
       state.accumulator += rawDt;
       const fixedDt = SIM_CONFIG.fixedDt || 1 / 60;
@@ -1368,7 +1752,7 @@ function frame(now) {
   }
 
   const inputState =
-    state.screen === 'playing'
+    state.screen === 'playing' && state.introCountdown <= 0.35
       ? typeof pointer.getInputVisualState === 'function'
         ? pointer.getInputVisualState()
         : pointer.getDragVisualState()
@@ -1376,8 +1760,53 @@ function frame(now) {
 
   renderer.render(state.sim, inputState, rawDt, {
     tutorialState: state.isTutorial && state.screen === 'playing' ? state.tutorialState : null,
+    introCountdown: state.screen === 'playing' ? state.introCountdown : 0,
   });
   requestAnimationFrame(frame);
+}
+
+function applyUrlChallengeParams() {
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.get('daily') === '1') {
+      const cfg = getDailyChallengeConfig(getTodayDateKey());
+      state.mapId = cfg.mapId;
+      state.matchMode = cfg.mode;
+      state.difficulty = cfg.difficulty;
+      if (cfg.mapId === 'random') state.randomSeed = cfg.seed;
+      state.loadedFromChallengeUrl = true;
+      showToast(`${cfg.title} Loaded — Tap DAILY to Play!`, COLORS.yellow);
+      return true;
+    }
+    const mapParam = params.get('map');
+    const modeParam = params.get('mode');
+    const diffParam = params.get('diff');
+    const seedParam = params.get('seed');
+    let loaded = false;
+    if (mapParam === 'random' || MAPS.some((m) => m.id === mapParam)) {
+      state.mapId = mapParam;
+      loaded = true;
+    }
+    if (modeParam === '1v1' || modeParam === '3way') {
+      state.matchMode = modeParam;
+      loaded = true;
+    }
+    if (['easy', 'normal', 'hard'].includes(diffParam)) {
+      state.difficulty = diffParam;
+      loaded = true;
+    }
+    if (seedParam && /^[A-Za-z0-9_-]{2,20}$/.test(seedParam)) {
+      state.randomSeed = seedParam.toUpperCase();
+      loaded = true;
+    }
+    if (loaded) {
+      state.loadedFromChallengeUrl = true;
+      showToast('Friend Challenge Loaded — Tap PLAY!', COLORS.yellow);
+    }
+    return loaded;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1452,7 +1881,14 @@ function initPwa() {
 initPwa();
 renderer.resize();
 applySavedSettings();
+// Friendly default to Easy (full mechanics!) for brand-new visitors
+if (!hasSeenOnboarding()) {
+  state.difficulty = 'easy';
+}
+applyUrlChallengeParams();
 buildMapPicker();
+updateModeSelectionUI();
+updateDailyCtaUI();
 updateTutorialCtaUI();
 updateControlHintText();
 updateColorSelectionUI();
