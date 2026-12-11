@@ -266,6 +266,112 @@ export const MAPS = [
   },
 ];
 
+export const PORTRAIT_ARENA_WIDTH = 960;
+export const PORTRAIT_ARENA_HEIGHT = 1520;
+
 export function getMapById(mapId) {
   return MAPS.find((m) => m.id === mapId) || MAPS[0];
 }
+
+/**
+ * Projects any widescreen (1600x960) map cleanly into a native upright mobile
+ * portrait arena (960x1520) so Slot 0 (the player) stays at bottom-center facing
+ * both rivals at top-left & top-right, with guaranteed wall & edge clearances.
+ */
+export function projectMapForLayout(mapDef, layout = 'landscape') {
+  if (!mapDef || layout !== 'portrait') {
+    return mapDef;
+  }
+
+  const srcW = mapDef.arenaWidth || W;
+  const srcH = mapDef.arenaHeight || H;
+  const dstW = PORTRAIT_ARENA_WIDTH;
+  const dstH = PORTRAIT_ARENA_HEIGHT;
+  const sx = dstW / srcW;
+  const sy = dstH / srcH;
+
+  const clampX = (x) => Math.round(Math.max(106, Math.min(dstW - 106, x)));
+  const clampY = (y) => Math.round(Math.max(128, Math.min(dstH - 128, y)));
+
+  const rawTowers = Array.isArray(mapDef.portraitTowers)
+    ? mapDef.portraitTowers.map((t) => ({ ...t }))
+    : (mapDef.towers || []).map((t) => ({
+        ...t,
+        x: clampX(t.x * sx),
+        y: clampY(t.y * sy),
+      }));
+
+  // Resolve any close horizontal pairs in dense 13-15 tower maps gently so portrait towers breathe
+  const minTowerSep = 154;
+  for (let pass = 0; pass < 4; pass++) {
+    for (let i = 0; i < rawTowers.length; i++) {
+      for (let j = i + 1; j < rawTowers.length; j++) {
+        const a = rawTowers[i];
+        const b = rawTowers[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        if (d < minTowerSep) {
+          const push = (minTowerSep - d) * 0.5;
+          const nx = dx / d;
+          const ny = dy / d;
+          a.x = clampX(a.x - nx * push);
+          a.y = clampY(a.y - ny * push);
+          b.x = clampX(b.x + nx * push);
+          b.y = clampY(b.y + ny * push);
+        }
+      }
+    }
+  }
+
+  // Project capsule obstacles & trim slightly if needed to keep generous orbit clearance
+  const rawObstacles = Array.isArray(mapDef.portraitObstacles)
+    ? mapDef.portraitObstacles.map((o) => makeCapsule(o.id, o.ax, o.ay, o.bx, o.by, o.radius || 15))
+    : (mapDef.obstacles || []).map((o) => {
+        let ax = o.ax * sx;
+        let ay = o.ay * sy;
+        let bx = o.bx * sx;
+        let by = o.by * sy;
+        const mx = (ax + bx) * 0.5;
+        const my = (ay + by) * 0.5;
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy) || 1;
+        // Cap vertical/diagonal wall length cleanly so narrow portrait lanes stay wide & navigable
+        const targetHalf = Math.min(len * 0.5, 68);
+        const ux = dx / len;
+        const uy = dy / len;
+        ax = mx - ux * targetHalf;
+        ay = my - uy * targetHalf;
+        bx = mx + ux * targetHalf;
+        by = my + uy * targetHalf;
+
+        // Trim endpoints slightly if too close to any tower center
+        const minClear = SIM_CONFIG.towerRadius + (o.radius || 15) + 42;
+        for (let iter = 0; iter < 5; iter++) {
+          let tooClose = false;
+          for (let ti = 0; ti < rawTowers.length; ti++) {
+            const t = rawTowers[ti];
+            if (Math.hypot(ax - t.x, ay - t.y) < minClear || Math.hypot(bx - t.x, by - t.y) < minClear) {
+              tooClose = true;
+              break;
+            }
+          }
+          if (!tooClose) break;
+          ax = mx + (ax - mx) * 0.84;
+          ay = my + (ay - my) * 0.84;
+          bx = mx + (bx - mx) * 0.84;
+          by = my + (by - my) * 0.84;
+        }
+        return makeCapsule(o.id, ax, ay, bx, by, o.radius || 15);
+      });
+
+  return {
+    ...mapDef,
+    arenaWidth: dstW,
+    arenaHeight: dstH,
+    towers: rawTowers,
+    obstacles: rawObstacles,
+  };
+}
+

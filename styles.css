@@ -20,6 +20,7 @@
   --c-white: #ffffff;
   --c-text-dim: rgba(218, 228, 250, 0.72);
   --accent: var(--c-red);
+  --accent-hi: #ff8a95;
   --accent-glow: var(--c-red-glow);
   --accent-fg: #ffffff;
   --font-main: 'Space Grotesk', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -198,6 +199,7 @@ body {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--c-white);
+  white-space: nowrap;
 }
 
 .hud-divider {
@@ -211,6 +213,7 @@ body {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--c-text-dim);
+  white-space: nowrap;
 }
 
 /* Slim Prism Momentum / Overdrive Bar */
@@ -248,6 +251,7 @@ body {
   letter-spacing: 0.08em;
   color: var(--c-text-dim);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .momentum-wrap.overdrive {
@@ -1589,12 +1593,27 @@ body {
   gap: 6px;
 }
 
+.guide-sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
 .guide-sec-label {
-  font-size: 0.66rem;
+  font-size: 0.68rem;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: var(--c-text-dim);
   text-transform: uppercase;
+}
+
+.guide-equality-note {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: rgba(235, 242, 255, 0.84);
+  letter-spacing: 0.01em;
 }
 
 .guide-cards-3 {
@@ -1616,7 +1635,7 @@ body {
 }
 
 .v-card strong {
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   color: var(--c-white);
@@ -1629,32 +1648,20 @@ body {
 }
 
 .v-tag {
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   font-weight: 800;
   letter-spacing: 0.06em;
-  padding: 2px 7px;
+  padding: 2px 8px;
   border-radius: 999px;
-  background: rgba(255, 51, 71, 0.16);
-  border: 1px solid rgba(255, 138, 149, 0.45);
-  color: #ffb3bc;
-}
-
-.v-tag-yellow {
-  background: rgba(255, 217, 26, 0.16);
-  border-color: rgba(255, 245, 168, 0.5);
-  color: #fff5a8;
-}
-
-.v-tag-blue {
-  background: rgba(26, 140, 255, 0.16);
-  border-color: rgba(143, 209, 255, 0.5);
-  color: #9dd4ff;
+  background: color-mix(in srgb, var(--accent) 18%, rgba(8, 12, 24, 0.72));
+  border: 1px solid color-mix(in srgb, var(--accent-hi) 56%, transparent);
+  color: var(--accent-hi);
 }
 
 .v-sub {
-  font-size: 0.68rem;
+  font-size: 0.7rem;
   color: var(--c-text-dim);
-  line-height: 1.25;
+  line-height: 1.28;
 }
 
 .v-zone-head {
@@ -1797,7 +1804,7 @@ body {
 }
 
 /* =========================================================================
-   MOBILE PORTRAIT & COMPACT VIEWPORT RESPONSIVENESS
+   MOBILE PORTRAIT & COMPACT VIEWPORT RESPONSIVENESS (MOBILE-FIRST ERGONOMICS)
    ========================================================================= */
 @media (max-width: 640px) {
   .hud-top-bar {
@@ -1819,20 +1826,21 @@ body {
   }
 
   .glass-pill {
-    padding: 5px 7px;
-    gap: 4px;
+    padding: 6px 8px;
+    gap: 5px;
   }
 
   .hud-timer {
-    font-size: 0.74rem;
+    font-size: 0.84rem;
   }
 
   .momentum-wrap {
-    padding: 3px 6px;
+    padding: 3px 7px;
   }
 
   .momentum-track {
-    width: 44px;
+    width: 48px;
+    height: 6px;
   }
 
   .momentum-label {
@@ -1844,79 +1852,106 @@ body {
     left: auto;
     transform: none;
     width: 100%;
-    max-width: 184px;
+    max-width: 190px;
     min-width: 0;
   }
 
+  .balance-bar {
+    height: 10px;
+  }
+
   .balance-counts {
-    gap: 6px;
-    font-size: 0.66rem;
-    padding: 2px 6px;
-  }
-
-  .icon-glass-btn {
-    width: 30px;
-    height: 30px;
-  }
-
-  .icon-guide-btn {
-    font-size: 0.84rem;
-  }
-
-  .icon-glass-btn .icon-svg {
-    width: 14px;
-    height: 14px;
-  }
-
-  .icon-speed-btn {
-    min-width: 30px;
-    padding: 0 6px;
-    font-size: 0.68rem;
-  }
-
-  .tutorial-card {
-    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
-    width: calc(100vw - 16px);
-    padding: 7px 10px;
-    border-radius: 12px;
-    gap: 4px;
-  }
-
-  .tut-step-badge {
-    font-size: 0.62rem;
+    gap: 7px;
+    font-size: 0.78rem;
     padding: 2px 7px;
   }
 
+  .icon-glass-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .icon-guide-btn {
+    font-size: 0.92rem;
+  }
+
+  .icon-glass-btn .icon-svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .icon-speed-btn {
+    min-width: 34px;
+    padding: 0 7px;
+    font-size: 0.76rem;
+  }
+
+  .tutorial-card {
+    top: calc(max(8px, env(safe-area-inset-top)) + 60px);
+    width: calc(100vw - 16px);
+    padding: 10px 13px;
+    border-radius: 14px;
+    gap: 6px;
+  }
+
+  .tut-step-badge {
+    font-size: 0.72rem;
+    padding: 3px 8px;
+  }
+
   .tut-step-title {
+    font-size: 0.86rem;
+  }
+
+  .tut-skip-btn {
+    min-height: 28px;
+    padding: 4px 11px;
     font-size: 0.74rem;
   }
 
   .tut-instruction {
-    font-size: 0.72rem;
-    line-height: 1.28;
+    font-size: 0.85rem;
+    line-height: 1.38;
   }
 
   .tut-check-pill {
-    font-size: 0.64rem;
-    padding: 2px 8px;
+    font-size: 0.76rem;
+    padding: 4px 10px;
   }
 
   .event-toast {
-    top: calc(max(8px, env(safe-area-inset-top)) + 52px);
-    font-size: 0.72rem;
-    padding: 6px 14px;
+    top: calc(max(8px, env(safe-area-inset-top)) + 60px);
+    font-size: 0.8rem;
+    padding: 7px 16px;
+  }
+
+  .hud-bottom-dock {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    width: min(96vw, 420px);
+    gap: 7px;
   }
 
   .control-hint {
-    font-size: 0.68rem;
-    padding: 5px 10px;
-    line-height: 1.28;
+    font-size: 0.8rem;
+    padding: 6px 12px;
+    line-height: 1.32;
+  }
+
+  .command-bar {
+    padding: 4px 5px;
+    gap: 4px;
   }
 
   .ratio-btn,
   .cmd-toggle-btn {
-    padding: 5px 8px;
-    font-size: 0.72rem;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 0.82rem;
+  }
+
+  .cmd-svg {
+    width: 15px;
+    height: 15px;
   }
 
   .title-screen {
@@ -1924,57 +1959,98 @@ body {
   }
 
   .prism-emblem {
-    width: 54px;
-    height: 54px;
+    width: 56px;
+    height: 56px;
   }
 
   .game-title {
-    font-size: clamp(1.85rem, 8.8vw, 2.45rem);
+    font-size: clamp(1.9rem, 8.8vw, 2.5rem);
   }
 
   .title-dock {
-    gap: 9px;
+    gap: 10px;
   }
 
   .orb-picker {
-    gap: 14px;
-    padding: 6px 14px;
+    gap: 16px;
+    padding: 6px 16px;
   }
 
   .faction-orb {
-    width: 42px;
-    height: 42px;
+    width: 46px;
+    height: 46px;
   }
 
   .orb-core {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
   }
 
   .arena-card {
-    flex: 0 0 122px;
-    padding: 7px;
+    flex: 0 0 130px;
+    padding: 8px;
+  }
+
+  .arena-card-name {
+    font-size: 0.84rem;
+  }
+
+  .arena-card-foot {
+    font-size: 0.72rem;
+  }
+
+  .arena-tag {
+    font-size: 0.68rem;
   }
 
   .title-action-row {
     width: 100%;
-    gap: 7px;
+    gap: 8px;
   }
 
   .play-cta {
     order: -1;
     width: 100%;
-    padding: 12px 24px;
+    min-height: 48px;
+    padding: 13px 24px;
+    font-size: 1.05rem;
   }
 
   .tutorial-cta {
-    padding: 8px 13px;
-    font-size: 0.72rem;
+    min-height: 40px;
+    padding: 8px 14px;
+    font-size: 0.78rem;
   }
 
   .diff-chip {
-    padding: 7px 10px;
-    font-size: 0.74rem;
+    min-height: 36px;
+    padding: 7px 11px;
+    font-size: 0.8rem;
+  }
+
+  .setting-row {
+    font-size: 0.92rem;
+  }
+
+  .slider-wrap input[type='range'] {
+    width: 118px;
+    height: 28px;
+  }
+
+  .slider-val {
+    font-size: 0.84rem;
+  }
+
+  .toggle-pill {
+    min-height: 36px;
+    padding: 6px 16px;
+    font-size: 0.82rem;
+  }
+
+  .mini-seg-btn {
+    min-height: 34px;
+    padding: 6px 12px;
+    font-size: 0.82rem;
   }
 
   .guide-modal {
@@ -1983,14 +2059,22 @@ body {
   }
 
   .guide-modal .modal-header h2 {
-    font-size: 0.94rem;
+    font-size: 1rem;
     letter-spacing: 0.08em;
     white-space: nowrap;
   }
 
   .guide-badge {
-    font-size: 0.6rem;
-    padding: 3px 8px;
+    font-size: 0.66rem;
+    padding: 3px 9px;
+  }
+
+  .guide-sec-label {
+    font-size: 0.74rem;
+  }
+
+  .guide-equality-note {
+    font-size: 0.78rem;
   }
 
   .guide-cards-3 {
@@ -2000,14 +2084,32 @@ body {
   .v-card {
     flex-direction: row;
     text-align: left;
-    padding: 8px 10px;
+    padding: 9px 11px;
     gap: 10px;
     flex-wrap: wrap;
   }
 
+  .v-card strong {
+    font-size: 0.88rem;
+  }
+
+  .v-tag {
+    font-size: 0.72rem;
+    padding: 3px 9px;
+  }
+
+  .v-sub {
+    font-size: 0.8rem;
+  }
+
+  .z-pill {
+    font-size: 0.74rem;
+    padding: 4px 10px;
+  }
+
   .v-card-svg {
-    width: 42px;
-    height: 42px;
+    width: 46px;
+    height: 46px;
     flex-shrink: 0;
   }
 
@@ -2016,17 +2118,283 @@ body {
     align-items: flex-start;
   }
 
+  .od-card-left strong {
+    font-size: 0.92rem;
+  }
+
+  .od-stat {
+    font-size: 0.74rem;
+  }
+
   .od-card-right {
     justify-content: flex-start;
   }
 
+  .ctrl-item {
+    font-size: 0.84rem;
+    padding: 8px 10px;
+  }
+
   .ctrl-item kbd {
-    min-width: 72px;
-    font-size: 0.64rem;
+    min-width: 78px;
+    font-size: 0.74rem;
+    padding: 4px 8px;
   }
 
   .stats-grid {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+/* Narrow portrait phones (e.g. 360px Galaxy S) — prevent top HUD squeeze */
+@media (max-width: 380px) {
+  .icon-glass-btn {
+    width: 32px;
+    height: 32px;
+  }
+
+  .icon-speed-btn {
+    min-width: 32px;
+    padding: 0 5px;
+    font-size: 0.72rem;
+  }
+
+  .balance-counts {
+    gap: 5px;
+    font-size: 0.74rem;
+    padding: 2px 5px;
+  }
+
+  .ratio-btn,
+  .cmd-toggle-btn {
+    padding: 0 8px;
+    font-size: 0.78rem;
+  }
+}
+
+/* =========================================================================
+   MOBILE LANDSCAPE (HORIZONTAL PHONES, e.g. 844×390 / 740×360)
+   ========================================================================= */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud-top-bar {
+    top: max(6px, env(safe-area-inset-top));
+    left: max(10px, env(safe-area-inset-left));
+    right: max(10px, env(safe-area-inset-right));
+    gap: 8px;
+  }
+
+  .hud-top-left {
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .glass-pill {
+    padding: 5px 10px;
+    gap: 6px;
+  }
+
+  .hud-map-name {
+    font-size: 0.72rem;
+  }
+
+  .hud-timer {
+    font-size: 0.78rem;
+  }
+
+  .momentum-wrap {
+    padding: 4px 8px;
+  }
+
+  .momentum-track {
+    width: 56px;
+  }
+
+  .momentum-label {
+    font-size: 0.62rem;
+  }
+
+  .hud-top-center {
+    width: clamp(170px, 28vw, 270px);
+    gap: 3px;
+  }
+
+  .balance-bar {
+    height: 7px;
+  }
+
+  .balance-counts {
+    font-size: 0.74rem;
+    gap: 10px;
+    padding: 1px 9px;
+  }
+
+  .icon-glass-btn {
+    width: 34px;
+    height: 34px;
+  }
+
+  .icon-speed-btn {
+    min-width: 36px;
+    padding: 0 8px;
+    font-size: 0.74rem;
+  }
+
+  .hud-bottom-dock {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+
+  .control-hint {
+    font-size: 0.72rem;
+    padding: 4px 11px;
+  }
+
+  .command-bar {
+    padding: 3px 5px;
+    gap: 4px;
+  }
+
+  .ratio-btn,
+  .cmd-toggle-btn {
+    min-height: 38px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+
+  .tutorial-card {
+    top: calc(max(6px, env(safe-area-inset-top)) + 42px);
+    width: min(80vw, 560px);
+    padding: 6px 12px;
+    gap: 4px;
+    border-radius: 12px;
+  }
+
+  .tut-step-title {
+    font-size: 0.78rem;
+  }
+
+  .tut-instruction {
+    font-size: 0.76rem;
+    line-height: 1.28;
+  }
+
+  .tut-check-pill {
+    font-size: 0.68rem;
+    padding: 2px 8px;
+  }
+
+  .event-toast {
+    top: calc(max(6px, env(safe-area-inset-top)) + 44px);
+    font-size: 0.74rem;
+    padding: 5px 14px;
+  }
+
+  /* Compact horizontal Title Screen so everything fits comfortably in 360-390px height */
+  .title-screen {
+    padding: max(8px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-left))
+      max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-right));
+    justify-content: space-between;
+  }
+
+  .title-hero {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    padding: 2px 20px 4px;
+  }
+
+  .prism-emblem {
+    width: 40px;
+    height: 40px;
+  }
+
+  .game-title {
+    font-size: clamp(1.45rem, 4.2vw, 2.1rem);
+  }
+
+  .title-geo-accent {
+    display: none;
+  }
+
+  .title-dock {
+    gap: 6px;
+  }
+
+  .orb-picker {
+    padding: 4px 12px;
+    gap: 12px;
+  }
+
+  .faction-orb {
+    width: 34px;
+    height: 34px;
+  }
+
+  .orb-core {
+    width: 24px;
+    height: 24px;
+  }
+
+  .arena-carousel {
+    padding: 3px 6px 5px;
+    gap: 8px;
+  }
+
+  .arena-card {
+    flex: 0 0 120px;
+    padding: 5px 6px;
+    gap: 3px;
+    border-radius: 11px;
+  }
+
+  .arena-preview-svg {
+    max-height: 52px;
+  }
+
+  .arena-card-name {
+    font-size: 0.74rem;
+  }
+
+  .arena-card-foot {
+    font-size: 0.64rem;
+  }
+
+  .title-action-row {
+    gap: 8px;
+  }
+
+  .play-cta {
+    padding: 9px 30px;
+    font-size: 0.9rem;
+  }
+
+  .tutorial-cta {
+    padding: 8px 14px;
+    font-size: 0.74rem;
+  }
+
+  .diff-chip {
+    padding: 6px 11px;
+    font-size: 0.74rem;
+  }
+
+  .glass-backdrop {
+    padding: 10px 14px;
+    align-items: flex-start;
+  }
+
+  .glass-modal {
+    max-height: calc(100dvh - 20px);
+    padding: 14px 18px;
+    gap: 10px;
+    overflow-y: auto;
+  }
+
+  .guide-modal {
+    max-width: 720px;
+    max-height: calc(100dvh - 20px);
+    padding: 12px 16px;
   }
 }
 
