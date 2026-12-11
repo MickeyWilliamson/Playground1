@@ -1877,8 +1877,87 @@ function initPwa() {
   btnSettingsInstall?.addEventListener('click', triggerInstall);
 }
 
+function setupCarouselDesktopScroll() {
+  if (!mapPickerEl) return;
+
+  // Vertical mouse-wheel scrolls the arena carousel horizontally when overflowing
+  mapPickerEl.addEventListener(
+    'wheel',
+    (e) => {
+      if (mapPickerEl.scrollWidth <= mapPickerEl.clientWidth) return;
+      const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      if (delta !== 0) {
+        e.preventDefault();
+        mapPickerEl.scrollLeft += delta;
+      }
+    },
+    { passive: false }
+  );
+
+  // Left-click and drag swipe on desktop mouse without hijacking normal clicks
+  let pointerDown = false;
+  let dragging = false;
+  let suppressClick = false;
+  let startX = 0;
+  let startScrollLeft = 0;
+
+  mapPickerEl.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    if (mapPickerEl.scrollWidth <= mapPickerEl.clientWidth) return;
+    pointerDown = true;
+    dragging = false;
+    suppressClick = false;
+    startX = e.clientX;
+    startScrollLeft = mapPickerEl.scrollLeft;
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!pointerDown) return;
+    const dx = e.clientX - startX;
+    if (!dragging && Math.abs(dx) > 6) {
+      dragging = true;
+      suppressClick = true;
+      mapPickerEl.classList.add('is-dragging');
+    }
+    if (dragging) {
+      e.preventDefault();
+      mapPickerEl.scrollLeft = startScrollLeft - dx;
+    }
+  });
+
+  const endDrag = () => {
+    if (!pointerDown) return;
+    pointerDown = false;
+    if (dragging) {
+      dragging = false;
+      mapPickerEl.classList.remove('is-dragging');
+      // Clear click suppression on the next tick in case pointerup occurred off-carousel
+      setTimeout(() => {
+        suppressClick = false;
+      }, 0);
+    }
+  };
+
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('blur', endDrag);
+
+  mapPickerEl.addEventListener(
+    'click',
+    (e) => {
+      if (suppressClick) {
+        e.preventDefault();
+        e.stopPropagation();
+        suppressClick = false;
+      }
+    },
+    true
+  );
+}
+
 // Initialize
 initPwa();
+setupCarouselDesktopScroll();
 renderer.resize();
 applySavedSettings();
 // Friendly default to Easy (full mechanics!) for brand-new visitors

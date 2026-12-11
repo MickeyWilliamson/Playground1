@@ -664,7 +664,7 @@ body {
 /* Bottom Floating Command Stage */
 .title-dock {
   width: 100%;
-  max-width: 960px;
+  max-width: 1120px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -764,7 +764,7 @@ body {
   animation: spinSlow 9s linear infinite;
 }
 
-/* Row 2: Horizontal Snap-Scroll 6-Arena Carousel */
+/* Row 2: Horizontal Snap-Scroll 7-Arena Carousel */
 .arena-carousel-wrap {
   pointer-events: auto;
   width: 100%;
@@ -780,6 +780,17 @@ body {
   overflow-x: auto;
   scroll-snap-type: x proximity;
   scrollbar-width: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.arena-carousel.is-dragging {
+  cursor: grabbing;
+  scroll-snap-type: none;
+}
+
+.arena-carousel.is-dragging .arena-card {
+  cursor: grabbing;
 }
 
 .arena-carousel::-webkit-scrollbar {
