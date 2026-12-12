@@ -39,7 +39,7 @@ const ZONE_META = {
 const ARCHETYPE_ROLE_FALLBACKS = {
   forge: 'BALANCED',
   prism: 'LASER · +18% SPD',
-  bastion: 'ARMOR · HIGH CAP',
+  bastion: 'BLOCKS 1/3 HITS · HIGH MAX',
 };
 
 // Strict primary + white palette for decorative background patterns
@@ -1861,20 +1861,29 @@ export class CanvasRenderer {
 
       ctx.restore(); // end squash/stretch scale
 
-      // 5H. Soft-cap indicator diamond tucked neatly at lower rim when at/above spawn cap
+      // 5H. Visible MAX pill at lower rim when tower reaches its auto-spawn troop cap
       if (t.owner !== 'neutral' && t.garrison >= softCap) {
-        const capY = baseR * tierScale + 2;
-        ctx.fillStyle = COLORS.white;
-        ctx.strokeStyle = '#070912';
+        const upVec = this.getScreenUpVector();
+        const capDist = baseR * tierScale + 9;
+        ctx.save();
+        ctx.translate(-upVec.x * capDist, -upVec.y * capDist);
+        if (this.cameraRot) ctx.rotate(-this.cameraRot);
+        const pw = 34;
+        const ph = 15;
+        ctx.fillStyle = '#070912';
+        ctx.strokeStyle = COLORS.white;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.moveTo(0, capY - 4.5);
-        ctx.lineTo(4.5, capY);
-        ctx.lineTo(0, capY + 4.5);
-        ctx.lineTo(-4.5, capY);
-        ctx.closePath();
+        ctx.roundRect(-pw * 0.5, -ph * 0.5, pw, ph, 7.5);
         ctx.fill();
         ctx.stroke();
+
+        ctx.fillStyle = '#FFF5A8';
+        ctx.font = '800 9.5px "Space Grotesk", Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('MAX', 0, 0.5);
+        ctx.restore();
       }
 
       ctx.restore();
@@ -2648,9 +2657,19 @@ export class CanvasRenderer {
     const archId = tower.archetype || 'forge';
     const archCfg = TOWER_ARCHETYPES?.[archId];
     const name = (archCfg?.label || archId).toUpperCase();
-    const roleTag = archCfg?.roleTag || ARCHETYPE_ROLE_FALLBACKS[archId] || 'BALANCED';
     const tier = tower.tier || 1;
-    const label = `${name} T${tier} · ${roleTag}`;
+    const tierCfg = archCfg?.tiers?.[Math.max(0, Math.min((archCfg.tiers?.length || 1) - 1, tier - 1))];
+    const cap = tower.softCap || tierCfg?.softCap || SIM_CONFIG.softSpawnCap || 45;
+    let roleSummary;
+    if (archId === 'bastion') {
+      const sh = tierCfg?.shieldInterval || 3;
+      roleSummary = `BLOCKS 1/${sh} HITS · MAX ${cap}`;
+    } else if (archId === 'prism') {
+      roleSummary = `LASER +18% SPD · MAX ${cap}`;
+    } else {
+      roleSummary = `BALANCED · MAX ${cap}`;
+    }
+    const label = `${name} T${tier} · ${roleSummary}`;
     const ramp = getRamp(tower.owner);
     const uiScale = Math.min(1.6, this.getUiBadgeScale());
 

@@ -1358,12 +1358,12 @@ function syncHud() {
     if (pm.overdriveLeft > 0) {
       const pct = Math.max(0, Math.min(100, (pm.overdriveLeft / odDur) * 100));
       momentumFillEl.style.width = `${pct}%`;
-      momentumLabelEl.textContent = `OVERDRIVE · +28% SPAWN (${pm.overdriveLeft.toFixed(1)}s)`;
+      momentumLabelEl.textContent = `OVERDRIVE ${pm.overdriveLeft.toFixed(1)}s · +28% SPAWN`;
       momentumWrapEl.classList.add('overdrive');
     } else {
       const val = Math.max(0, Math.min(100, Math.round(pm.value || 0)));
       momentumFillEl.style.width = `${val}%`;
-      momentumLabelEl.textContent = `PRISM ${val}%`;
+      momentumLabelEl.textContent = `OVERDRIVE ${val}%`;
       momentumWrapEl.classList.remove('overdrive');
     }
   }
@@ -1570,6 +1570,19 @@ if (btnShareResult) btnShareResult.addEventListener('click', shareVictoryResult)
 if (btnTutorial) btnTutorial.addEventListener('click', () => { markOnboardingSeen(); startTutorial(); });
 if (btnTitleGuide) btnTitleGuide.addEventListener('click', () => openGuide('start'));
 if (btnHudGuide) btnHudGuide.addEventListener('click', () => openGuide('playing'));
+if (momentumWrapEl) {
+  const showOverdriveTip = () => {
+    audio.unlock();
+    showToast('Overdrive fills from captures & clashes — at 100%, boosts spawn (+28%), speed (+22%) & shields for 6.5s!', 'overdrive', 3600);
+  };
+  momentumWrapEl.addEventListener('click', showOverdriveTip);
+  momentumWrapEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      showOverdriveTip();
+    }
+  });
+}
 if (btnSettingsGuide) btnSettingsGuide.addEventListener('click', () => openGuide('settings'));
 if (btnCloseGuide) btnCloseGuide.addEventListener('click', closeGuide);
 if (btnGuideGotit) btnGuideGotit.addEventListener('click', closeGuide);

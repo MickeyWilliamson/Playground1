@@ -226,6 +226,8 @@ body {
   background: rgba(8, 11, 22, 0.52);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
+  pointer-events: auto;
+  cursor: pointer;
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -1859,16 +1861,18 @@ body {
   }
 
   .momentum-wrap {
-    padding: 3px 7px;
+    padding: 3px 8px;
+    gap: 6px;
   }
 
   .momentum-track {
-    width: 48px;
+    width: 44px;
     height: 6px;
   }
 
   .momentum-label {
-    display: none;
+    font-size: 0.6rem;
+    letter-spacing: 0.05em;
   }
 
   .hud-top-center {
