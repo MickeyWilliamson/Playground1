@@ -161,7 +161,7 @@ export const TOWER_ARCHETYPES = {
   bastion: {
     id: 'bastion',
     label: 'Bastion',
-    roleTag: 'ARMOR · HIGH CAP',
+    roleTag: 'BLOCKS 1/3 HITS · HIGH MAX',
     shape: 'square',
     radius: 40,
     launchSpeedMult: 1.0,

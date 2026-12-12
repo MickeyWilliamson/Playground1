@@ -45,18 +45,19 @@ export class TutorialDirector {
     this.active = true;
     this.completed = false;
     this.stepIndex = 0;
-    this.totalSteps = 5;
+    this.totalSteps = 6;
 
     this._stepElapsed = 0;
     this._enteredSteps = new Set([0]);
-    this._step5WaveSent = false;
+    this._step6WaveSent = false;
 
     this.flags = {
       canceledDrag: false,
       usedChainOrRatio: false,
       setRally: false,
       upgradedTower: false,
-      sawSurgeOrOverdrive: false,
+      usedPowerZone: false,
+      sawOverdrive: false,
     };
   }
 
@@ -141,7 +142,9 @@ export class TutorialDirector {
         this.flags.usedChainOrRatio = true;
       }
       if (this.stepIndex === 4) {
-        this.flags.sawSurgeOrOverdrive = true;
+        this.flags.usedPowerZone = true;
+      } else if (this.stepIndex === 5) {
+        this.flags.sawOverdrive = true;
       }
     } else if (type === 'ratio' || type === 'send_fraction' || type === 'ratio_change') {
       const frac = payload.sendFraction ?? payload.fraction;
@@ -182,14 +185,16 @@ export class TutorialDirector {
             this.flags.usedChainOrRatio = true;
           }
           if (this.stepIndex === 4) {
-            this.flags.sawSurgeOrOverdrive = true;
+            this.flags.usedPowerZone = true;
+          } else if (this.stepIndex === 5) {
+            this.flags.sawOverdrive = true;
           }
         } else if (ev.type === 'rally_set' && ev.faction === pFac && ev.targetId != null) {
           this.flags.setRally = true;
         } else if (ev.type === 'upgrade' && ev.faction === pFac) {
           this.flags.upgradedTower = true;
-        } else if (ev.type === 'overdrive_start' && ev.faction === pFac && this.stepIndex === 4) {
-          this.flags.sawSurgeOrOverdrive = true;
+        } else if (ev.type === 'overdrive_start' && ev.faction === pFac && this.stepIndex === 5) {
+          this.flags.sawOverdrive = true;
         }
       }
     }
@@ -201,13 +206,13 @@ export class TutorialDirector {
     if (this._hasUpgradedPlayerTower()) {
       this.flags.upgradedTower = true;
     }
-    if (this.stepIndex === 4 && (this.sim.momentum?.[pFac]?.overdriveLeft || 0) > 0) {
-      this.flags.sawSurgeOrOverdrive = true;
+    if (this.stepIndex === 5 && (this.sim.momentum?.[pFac]?.overdriveLeft || 0) > 0) {
+      this.flags.sawOverdrive = true;
     }
 
     // 3. Anti-soft-lock safeguards
-    // Keep Rival Tower 5 from snowballing past 18 troops during Steps 1-4
-    if (this.stepIndex < 4) {
+    // Keep Rival Tower 5 from snowballing past 18 troops during Steps 1-5
+    if (this.stepIndex < 5) {
       const t5 = this.sim.towersById.get(5);
       if (t5 && t5.owner !== pFac && t5.garrison >= 18) {
         t5.spawnTimer = 0;
@@ -240,14 +245,24 @@ export class TutorialDirector {
       this._stepElapsed = 0;
     }
 
-    // Step 5 safeguard: keep an Orange Solar Surge lane active in the center
+    // Step 5 safeguard: keep Power-Up Zones visible on the battlefield
     if (
       this.stepIndex === 4 &&
+      this.sim.zones.length === 0 &&
+      this._stepElapsed >= 1.5
+    ) {
+      this.sim.spawnResonanceZone('orange', 720, 670, 20);
+      this.sim.spawnResonanceZone('green', 560, 290, 20);
+    }
+
+    // Step 6 safeguard: keep an active zone on the attack lane toward Rival Tower 5
+    if (
+      this.stepIndex === 5 &&
       !this._isOwnedByPlayer(5) &&
       this.sim.zones.length === 0 &&
       this._stepElapsed >= 1.5
     ) {
-      this.sim.spawnResonanceZone('orange', 980, 480, 18);
+      this.sim.spawnResonanceZone('purple', 1020, 480, 18);
     }
 
     // 4. Advance through completed step(s)
@@ -272,7 +287,15 @@ export class TutorialDirector {
         return this.flags.setRally || this._hasAnyPlayerRally();
       case 3:
         return this.flags.upgradedTower || this._hasUpgradedPlayerTower();
-      case 4:
+      case 4: {
+        const capturedExtra =
+          this._isOwnedByPlayer(3) ||
+          this._isOwnedByPlayer(4) ||
+          this._isOwnedByPlayer(5) ||
+          ownedCount >= 4;
+        return this.flags.usedPowerZone && capturedExtra;
+      }
+      case 5:
         return this._isOwnedByPlayer(5);
       default:
         return false;
@@ -282,7 +305,7 @@ export class TutorialDirector {
   _evaluateProgression() {
     while (this.active && !this.completed && this._isStepDone(this.stepIndex)) {
       if (this.stepIndex >= this.totalSteps - 1) {
-        this.flags.sawSurgeOrOverdrive = true;
+        this.flags.sawOverdrive = true;
         this.completed = true;
         this.active = false;
         break;
@@ -323,7 +346,16 @@ export class TutorialDirector {
         this.sim.grantTroops(target.id, 20 - target.garrison);
       }
     } else if (stepIdx === 4) {
-      // Step 5: Top up frontline player towers, launch a small rival wave, spawn Orange Solar Surge, charge Momentum
+      // Step 5: Power-Up Zones showcase — top up player towers & spawn Orange (Speed) + Green (Shield + Spawn)
+      for (let i = 0; i < Math.min(2, owned.length); i++) {
+        if (owned[i].garrison < 18) {
+          this.sim.grantTroops(owned[i].id, 18 - owned[i].garrison);
+        }
+      }
+      this.sim.spawnResonanceZone('orange', 720, 670, 22);
+      this.sim.spawnResonanceZone('green', 560, 290, 22);
+    } else if (stepIdx === 5) {
+      // Step 6: Overdrive & Final Push — charge Overdrive bar to 92%, spawn Purple Void Vortex, launch rival wave
       const t5 = this.sim.towersById.get(5);
       const sortedFront = [...owned].sort((a, b) => {
         if (!t5) return b.x - a.x;
@@ -340,11 +372,9 @@ export class TutorialDirector {
         }
       }
 
-      if (this.sim.zones.length === 0) {
-        this.sim.spawnResonanceZone('orange', 980, 480, 18);
-      }
+      this.sim.spawnResonanceZone('purple', 1020, 480, 20);
 
-      if (t5 && t5.owner !== pFac && !this._step5WaveSent) {
+      if (t5 && t5.owner !== pFac && !this._step6WaveSent) {
         if (t5.garrison < 12) {
           this.sim.grantTroops(5, 12 - t5.garrison);
         }
@@ -352,14 +382,14 @@ export class TutorialDirector {
         if (rivalTarget) {
           this.sim.dispatchWave(t5.owner, [5], rivalTarget.id, 0.32);
         }
-        this._step5WaveSent = true;
+        this._step6WaveSent = true;
       }
 
       const pm = this.sim.momentum?.[pFac];
       if (pm && pm.overdriveLeft <= 0) {
         pm.cooldownLeft = 0;
-        if (pm.value < 88) {
-          this.sim.addMomentum(pFac, 88 - pm.value);
+        if (pm.value < 92) {
+          this.sim.addMomentum(pFac, 92 - pm.value);
         }
       }
     }
@@ -379,9 +409,9 @@ export class TutorialDirector {
         totalSteps: this.totalSteps,
         title: 'Bootcamp Complete!',
         instruction: 'You mastered every Primal Color command — time to conquer the Triad!',
-        subtip: 'Equal economy on every difficulty. Out-maneuver both rivals with upgrades, rallies & power-ups.',
+        subtip: 'Equal economy on every difficulty. Out-maneuver rivals with upgrades, rallies, power-up zones & Overdrive.',
         checks: [
-          { label: 'Ride Solar Surge / Overdrive', done: true },
+          { label: 'Trigger Overdrive (100%)', done: true },
           { label: 'Capture the Rival Forge', done: true },
         ],
         highlightTowerIds: [],
@@ -530,11 +560,11 @@ export class TutorialDirector {
         completed: false,
         stepIndex: 3,
         totalSteps: this.totalSteps,
-        title: 'Tower Upgrades & Archetypes',
+        title: 'Tower Upgrades & Shapes',
         instruction: isTouch
-          ? 'Tap the bouncing ▲ 14 pill (or double-tap your tower) to evolve it to Tier II!'
-          : 'Click the bouncing ▲ 14 pill (or double-click your tower) to evolve it to Tier II!',
-        subtip: 'Triangle Prisms fire lasers (+18% speed) and Square Bastions boast heavy armor & high cap.',
+          ? 'Tap the bouncing ▲ 14 pill (or double-tap your tower) to evolve it to Tier II — raising its spawn speed and MAX troop cap!'
+          : 'Click the bouncing ▲ 14 pill (or double-click your tower) to evolve it to Tier II — raising its spawn speed and MAX troop cap!',
+        subtip: 'Triangle Prisms zap foes (+18% speed). Square Bastions block every 3rd hit & hold the highest MAX troops (65–130).',
         checks: [{ label: 'Evolve a tower to Tier II', done: upgraded }],
         highlightTowerIds: highlightIds,
         guideArrow: null,
@@ -542,25 +572,60 @@ export class TutorialDirector {
       };
     }
 
-    // Step 5 (index 4): Chromatic Power-Ups & Overdrive
+    if (this.stepIndex === 4) {
+      const targetId = !this._isOwnedByPlayer(3)
+        ? 3
+        : !this._isOwnedByPlayer(4)
+          ? 4
+          : 5;
+      const targetTower = this.sim?.towersById?.get(targetId);
+      const nearestPlayer = this._nearestTowerTo(targetTower, owned);
+      const fromId = nearestPlayer ? nearestPlayer.id : p0;
+      const capturedExtra =
+        this._isOwnedByPlayer(3) ||
+        this._isOwnedByPlayer(4) ||
+        this._isOwnedByPlayer(5) ||
+        owned.length >= 4;
+
+      return {
+        active: true,
+        completed: false,
+        stepIndex: 4,
+        totalSteps: this.totalSteps,
+        title: 'Power-Up Zones',
+        instruction: isTouch
+          ? 'Clashes between two colors spawn Power-Up Zones! Drag a wave through the Orange zone (+45% speed) to capture the Prism or Bastion.'
+          : 'Clashes between two colors spawn Power-Up Zones! Route a wave through the Orange zone (+45% speed) to capture the Prism or Bastion.',
+        subtip: 'Orange = +45% Speed · Green = Shield (blocks 1/3 hits) + 25% Spawn · Purple = -22% Slow + Siphons bonus troops.',
+        checks: [
+          { label: 'Send troops through a Power-Up Zone', done: this.flags.usedPowerZone },
+          { label: 'Capture the Prism or Bastion', done: capturedExtra },
+        ],
+        highlightTowerIds: [fromId, targetId],
+        guideArrow: { fromId, toId: targetId, style: 'drag' },
+        inputMode: this.inputMode,
+      };
+    }
+
+    // Step 6 (index 5): Overdrive & Final Push
     const t5 = this.sim?.towersById?.get(5);
     const nearestPlayer = this._nearestTowerTo(t5, owned);
     const fromId = nearestPlayer ? nearestPlayer.id : p0;
     const capturedRival = this._isOwnedByPlayer(5);
-    const surgeDone = this.flags.sawSurgeOrOverdrive || capturedRival;
+    const odDone = this.flags.sawOverdrive || capturedRival;
 
     return {
       active: true,
       completed: false,
-      stepIndex: 4,
+      stepIndex: 5,
       totalSteps: this.totalSteps,
-      title: 'Chromatic Power-Ups & Overdrive',
+      title: 'Overdrive & Final Push',
       instruction: isTouch
-        ? 'Drag waves through the Orange Solar Surge (+45% speed) to pop Prism Overdrive and capture the Rival Forge!'
-        : 'Route waves through the Orange Solar Surge (+45% speed) to pop Prism Overdrive and capture the Rival Forge!',
-      subtip: 'Clashes spawn Orange (Speed), Green (Shield + Spawn), and Purple (Slow + Siphon) zones.',
+        ? 'Watch the OVERDRIVE bar top-left! Captures & clashes fill it to 100% for +28% spawn, +22% speed & extra shields. Trigger Overdrive and capture the Rival Forge!'
+        : 'Watch the OVERDRIVE bar top-left! Captures & clashes fill it to 100% for +28% spawn, +22% speed & extra shields. Trigger Overdrive and capture the Rival Forge!',
+      subtip: 'Overdrive activates automatically at 100% for 6.5s (and Purple Void Vortex slows foes while siphoning troops).',
       checks: [
-        { label: 'Ride Solar Surge / Overdrive', done: surgeDone },
+        { label: 'Trigger Overdrive (100%)', done: odDone },
         { label: 'Capture the Rival Forge', done: capturedRival },
       ],
       highlightTowerIds: [fromId, 5],

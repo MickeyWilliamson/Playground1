@@ -68,12 +68,15 @@
             <div
               id="momentum-wrap"
               class="momentum-wrap"
-              title="Prism Momentum — fills on captures, upgrades &amp; clashes. At 100%, triggers Prism Overdrive (+28% spawn, +22% speed, SHIELD+ for 6.5s)."
+              role="button"
+              tabindex="0"
+              aria-label="Overdrive meter — fills from captures, upgrades, and clashes"
+              title="Overdrive — fills from captures, upgrades &amp; clashes. At 100%, boosts spawn (+28%), speed (+22%), and shields for 6.5s."
             >
               <div class="momentum-track">
                 <div id="momentum-fill" class="momentum-fill" style="width: 0%"></div>
               </div>
-              <span id="momentum-label" class="momentum-label">PRISM 0%</span>
+              <span id="momentum-label" class="momentum-label">OVERDRIVE 0%</span>
             </div>
           </div>
 
@@ -552,19 +555,17 @@
                   </svg>
                   <strong>FORGE</strong>
                   <span class="v-tag">BALANCED</span>
-                  <span class="v-sub">Steady spawn · Versatile</span>
+                  <span class="v-sub">Steady spawn · Max 45–90 troops</span>
                 </div>
                 <div class="v-card">
                   <svg class="v-card-svg" viewBox="0 0 64 64" aria-hidden="true">
                     <path d="M32 9 L55 50 L9 50 Z" style="fill: var(--accent)" stroke="#FFFFFF" stroke-width="2.5" stroke-linejoin="round" />
-                    <line x1="32" y1="8" x2="56" y2="14" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" />
-                    <circle cx="56" cy="14" r="3" fill="#FFFFFF" />
                     <circle cx="32" cy="37" r="10" fill="#070912" fill-opacity="0.82" style="stroke: var(--accent-hi)" stroke-width="1.5" />
                     <text x="32" y="40.5" text-anchor="middle" fill="#FFFFFF" font-size="10.5" font-weight="800" font-family="Space Grotesk, sans-serif">14</text>
                   </svg>
                   <strong>PRISM</strong>
                   <span class="v-tag">LASER · +18% SPD</span>
-                  <span class="v-sub">Auto-zapper · Fast launch</span>
+                  <span class="v-sub">Zaps nearby foes · Fast launch · Max 35–68</span>
                 </div>
                 <div class="v-card">
                   <svg class="v-card-svg" viewBox="0 0 64 64" aria-hidden="true">
@@ -573,8 +574,8 @@
                     <text x="32" y="36" text-anchor="middle" fill="#FFFFFF" font-size="11" font-weight="800" font-family="Space Grotesk, sans-serif">20</text>
                   </svg>
                   <strong>BASTION</strong>
-                  <span class="v-tag">ARMOR · HIGH CAP</span>
-                  <span class="v-sub">1/3 Shield · Huge reserve</span>
+                  <span class="v-tag">BLOCKS 1/3 HITS · HIGH MAX</span>
+                  <span class="v-sub">Blocks every 3rd enemy hit (1/2 at T3) · Auto-spawns up to 65–130 troops</span>
                 </div>
               </div>
             </div>
@@ -590,7 +591,7 @@
                     <text x="36" y="15.5" text-anchor="middle" fill="#FFF5A8" font-size="8.5" font-weight="800" font-family="Space Grotesk, sans-serif">▲ 14</text>
                   </svg>
                   <strong>TIER I</strong>
-                  <span class="v-sub">Base tower · Ready at 16+</span>
+                  <span class="v-sub">Base tower · Stops spawning at MAX</span>
                 </div>
                 <div class="v-card v-card-tier">
                   <svg class="v-card-svg" viewBox="0 0 72 72" aria-hidden="true">
@@ -602,7 +603,7 @@
                     <text x="36" y="23" text-anchor="middle" fill="#070912" font-size="8.5" font-weight="800" font-family="Space Grotesk, sans-serif">II</text>
                   </svg>
                   <strong>TIER II · ▲ 14</strong>
-                  <span class="v-sub">+30% Spawn · +Cap</span>
+                  <span class="v-sub">+30% Spawn · Higher troop max</span>
                 </div>
                 <div class="v-card v-card-tier">
                   <svg class="v-card-svg" viewBox="0 0 72 72" aria-hidden="true">
@@ -615,14 +616,14 @@
                     <text x="36" y="21.5" text-anchor="middle" fill="#070912" font-size="8.2" font-weight="800" font-family="Space Grotesk, sans-serif">III ★</text>
                   </svg>
                   <strong>TIER III ★ · ▲ 24</strong>
-                  <span class="v-sub">MAX Power · Fast + Armor</span>
+                  <span class="v-sub">Fastest spawn, best shields &amp; highest max</span>
                 </div>
               </div>
             </div>
 
             <!-- 3. Chromatic Power-Up Zones -->
             <div class="guide-section">
-              <div class="guide-sec-label">CHROMATIC POWER-UP ZONES (FROM PRIMARY CLASHES)</div>
+              <div class="guide-sec-label">POWER-UP ZONES (SPAWN WHERE 2 COLORS CLASH)</div>
               <div class="guide-cards-3">
                 <div class="v-card v-zone-orange">
                   <div class="v-zone-head">
@@ -630,6 +631,7 @@
                     <strong>SOLAR SURGE</strong>
                   </div>
                   <span class="z-pill z-orange">+45% SPEED</span>
+                  <span class="v-sub">Troops flying through surge ahead fast</span>
                 </div>
                 <div class="v-card v-zone-green">
                   <div class="v-zone-head">
@@ -637,6 +639,7 @@
                     <strong>VERDANT WARD</strong>
                   </div>
                   <span class="z-pill z-green">SHIELD 1/3 · +25% SPAWN</span>
+                  <span class="v-sub">Towers inside block 1/3 hits &amp; grow faster</span>
                 </div>
                 <div class="v-card v-zone-purple">
                   <div class="v-zone-head">
@@ -644,22 +647,23 @@
                     <strong>VOID VORTEX</strong>
                   </div>
                   <span class="z-pill z-purple">-22% SLOW · +1 SIPHON</span>
+                  <span class="v-sub">Slows troops &amp; grants bonus troops inside</span>
                 </div>
               </div>
             </div>
 
-            <!-- 4. Prism Overdrive -->
+            <!-- 4. Overdrive -->
             <div class="guide-section">
               <div class="overdrive-card">
                 <div class="od-card-left">
-                  <div class="od-pill-badge">100% MOMENTUM</div>
-                  <strong>PRISM OVERDRIVE · 6.5s</strong>
-                  <span class="v-sub">Fills on captures, upgrades &amp; clashes</span>
+                  <div class="od-pill-badge">100% OVERDRIVE BAR</div>
+                  <strong>OVERDRIVE · 6.5s</strong>
+                  <span class="v-sub">Top-left bar fills from captures, upgrades &amp; clashes</span>
                 </div>
                 <div class="od-card-right">
                   <span class="od-stat">+28% SPAWN</span>
                   <span class="od-stat">+22% SPEED</span>
-                  <span class="od-stat">SHIELD+</span>
+                  <span class="od-stat">EXTRA SHIELDS</span>
                 </div>
               </div>
             </div>
