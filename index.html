@@ -265,9 +265,18 @@
         aria-modal="false"
         aria-labelledby="game-title"
       >
-        <!-- Floating Top-Right Utility Bar (mirrors in-game HUD corner) -->
-        <div class="title-top-utils">
-          <div class="title-util-btns">
+        <!-- Floating Split Top Utility Bar: Left (? + Install) | Right (Sound + Settings) -->
+        <div class="title-top-bar">
+          <div class="title-util-btns title-util-left">
+            <button
+              id="btn-title-guide"
+              class="icon-glass-btn icon-guide-btn"
+              type="button"
+              title="Field Guide (?)"
+              aria-label="Open Field Guide"
+            >
+              ?
+            </button>
             <button
               id="btn-install-app"
               class="icon-glass-btn icon-install-btn hidden"
@@ -286,15 +295,9 @@
                 />
               </svg>
             </button>
-            <button
-              id="btn-title-guide"
-              class="icon-glass-btn icon-guide-btn"
-              type="button"
-              title="Field Guide (?)"
-              aria-label="Open Field Guide"
-            >
-              ?
-            </button>
+          </div>
+
+          <div class="title-util-btns title-util-right">
             <button
               id="btn-title-mute"
               class="icon-glass-btn"
