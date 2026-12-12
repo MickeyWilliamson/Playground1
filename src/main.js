@@ -1334,8 +1334,13 @@ async function submitFeedback(e) {
     btnFeedbackGithub.href = issueUrl;
   }
 
+  const endpoint =
+    window.location.hostname.endsWith('.github.io') && FEEDBACK_CONFIG.workerApiUrl
+      ? FEEDBACK_CONFIG.workerApiUrl
+      : FEEDBACK_CONFIG.apiPath;
+
   try {
-    const res = await fetch(FEEDBACK_CONFIG.apiPath, {
+    const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ category, author, message, website, meta }),
