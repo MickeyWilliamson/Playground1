@@ -15,7 +15,7 @@
     <meta property="og:title" content="PRIMAL COLOR — Geometric Tower-Capture Strategy" />
     <meta
       property="og:description"
-      content="Fast-paced geometric tower-capture strategy. Play 3-Way FFA, 1v1 Duels, Random Arenas & Daily Challenges free in your browser."
+      content="Fast-paced geometric tower-capture strategy. Play 1v1v1, 1v1 Duels, Random Arenas & Daily Challenges free in your browser."
     />
     <meta property="og:url" content="https://mickeywilliamson.github.io/PrimalColor/" />
     <meta property="og:image" content="https://mickeywilliamson.github.io/PrimalColor/icons/og-banner.png" />
@@ -25,7 +25,7 @@
     <meta name="twitter:title" content="PRIMAL COLOR" />
     <meta
       name="twitter:description"
-      content="Command Red, Yellow & Blue armies across geometric arenas. 3-Way FFA, 1v1 Duels & Daily Challenges."
+      content="Command Red, Yellow & Blue armies across geometric arenas. 1v1v1, 1v1 Duels & Daily Challenges."
     />
     <meta name="twitter:image" content="https://mickeywilliamson.github.io/PrimalColor/icons/og-banner.png" />
     <meta name="theme-color" content="#05070E" />
@@ -257,7 +257,7 @@
         </div>
       </div>
 
-      <!-- Real Video Game Title Screen Floating Over Live 3-Way AI Skirmish -->
+      <!-- Real Video Game Title Screen Floating Over Live 1v1v1 AI Skirmish -->
       <section
         id="screen-start"
         class="title-screen"
@@ -265,6 +265,91 @@
         aria-modal="false"
         aria-labelledby="game-title"
       >
+        <!-- Floating Split Top Utility Bar: Left (? + Install) | Right (Sound + Settings) -->
+        <div class="title-top-bar">
+          <div class="title-util-btns title-util-left">
+            <button
+              id="btn-title-guide"
+              class="icon-glass-btn icon-guide-btn"
+              type="button"
+              title="Field Guide (?)"
+              aria-label="Open Field Guide"
+            >
+              ?
+            </button>
+            <button
+              id="btn-install-app"
+              class="icon-glass-btn icon-install-btn hidden"
+              type="button"
+              title="Install Primal Color App"
+              aria-label="Install App"
+            >
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M12 4v10m0 0l-4-4m4 4l4-4M5 17v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <div class="title-util-btns title-util-right">
+            <button
+              id="btn-title-mute"
+              class="icon-glass-btn"
+              type="button"
+              title="Toggle sound"
+              aria-label="Toggle sound"
+            >
+              <svg class="icon-svg icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+                <path
+                  d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <svg class="icon-svg icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" opacity="0.55" />
+                <path
+                  d="M16 9l5 6M21 9l-5 6"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.2"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+            <button
+              id="btn-start-settings"
+              class="icon-glass-btn"
+              type="button"
+              title="Settings"
+              aria-label="Settings"
+            >
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M4 7h16M4 12h16M4 17h16"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  opacity="0.55"
+                />
+                <circle cx="9" cy="7" r="2.6" fill="currentColor" />
+                <circle cx="15" cy="12" r="2.6" fill="currentColor" />
+                <circle cx="10" cy="17" r="2.6" fill="currentColor" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
         <div class="title-hero">
           <div class="prism-emblem" aria-hidden="true">
             <svg viewBox="0 0 110 110" class="emblem-svg">
@@ -308,7 +393,7 @@
         </div>
 
         <div class="title-dock">
-          <!-- Row 1: Faction Orbs + Compact 3-WAY | 1v1 Mode Switch -->
+          <!-- Row 1: Faction Orbs + Colored-Pip 1v1v1 | DUEL Mode Switch -->
           <div class="title-top-controls">
             <div id="color-picker" class="orb-picker" role="radiogroup" aria-label="Choose faction color">
               <button
@@ -351,10 +436,16 @@
 
             <div id="mode-picker" class="mode-pills" role="radiogroup" aria-label="Match mode">
               <button type="button" class="mode-chip active" data-mode="3way" role="radio" aria-checked="true">
-                3-WAY
+                <span class="mode-pips" aria-hidden="true">
+                  <i class="mode-pip pip-red"></i><i class="mode-pip pip-yellow"></i><i class="mode-pip pip-blue"></i>
+                </span>
+                <span>1v1v1</span>
               </button>
               <button type="button" class="mode-chip" data-mode="1v1" role="radio" aria-checked="false">
-                1v1
+                <span class="mode-pips" aria-hidden="true">
+                  <i class="mode-pip pip-red"></i><i class="mode-pip pip-blue"></i>
+                </span>
+                <span>DUEL</span>
               </button>
             </div>
           </div>
@@ -366,146 +457,71 @@
             </div>
           </div>
 
-          <!-- Unified Action Bar: Difficulty Chips + Kinetic PLAY CTA + Daily + Tutorial + Utility Icons -->
+          <!-- Action Area: Primary Match Launch (Difficulty + PLAY) & Secondary Modes (Daily / Online / Tutorial) -->
           <div class="title-action-row">
-            <div
-              id="difficulty-picker"
-              class="diff-pills"
-              role="radiogroup"
-              aria-label="Difficulty"
-            >
-              <button type="button" class="diff-chip" data-difficulty="easy" role="radio" aria-checked="false">
-                Easy
-              </button>
-              <button
-                type="button"
-                class="diff-chip active"
-                data-difficulty="normal"
-                role="radio"
-                aria-checked="true"
+            <div class="title-primary-bar">
+              <div
+                id="difficulty-picker"
+                class="diff-pills"
+                role="radiogroup"
+                aria-label="Difficulty"
               >
-                Normal
-              </button>
-              <button type="button" class="diff-chip" data-difficulty="hard" role="radio" aria-checked="false">
-                Hard
+                <button type="button" class="diff-chip" data-difficulty="easy" role="radio" aria-checked="false">
+                  Easy
+                </button>
+                <button
+                  type="button"
+                  class="diff-chip active"
+                  data-difficulty="normal"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  Normal
+                </button>
+                <button type="button" class="diff-chip" data-difficulty="hard" role="radio" aria-checked="false">
+                  Hard
+                </button>
+              </div>
+
+              <button id="btn-play" class="play-cta" type="button">
+                <span class="play-sheen" aria-hidden="true"></span>
+                <svg class="play-tri" viewBox="0 0 20 20" aria-hidden="true">
+                  <polygon points="5,3 17,10 5,17" fill="currentColor" />
+                </svg>
+                <span>PLAY</span>
               </button>
             </div>
 
-            <button id="btn-play" class="play-cta" type="button">
-              <span class="play-sheen" aria-hidden="true"></span>
-              <svg class="play-tri" viewBox="0 0 20 20" aria-hidden="true">
-                <polygon points="5,3 17,10 5,17" fill="currentColor" />
-              </svg>
-              <span>PLAY</span>
-            </button>
-
-            <button
-              id="btn-daily"
-              class="daily-cta"
-              type="button"
-              title="Play today's seeded Daily Prism Challenge"
-            >
-              <span class="daily-star" aria-hidden="true">★</span>
-              <span id="daily-btn-label">DAILY</span>
-              <span id="daily-streak-pill" class="daily-streak-pill hidden"></span>
-            </button>
-
-            <button
-              id="btn-online"
-              class="online-cta"
-              type="button"
-              title="Play Online with friends via Room Code"
-            >
-              <span class="online-dot" aria-hidden="true"></span>
-              <span>ONLINE</span>
-            </button>
-
-            <button
-              id="btn-tutorial"
-              class="tutorial-cta"
-              type="button"
-              title="Play interactive 5-step Bootcamp Tutorial"
-            >
-              <span class="tut-dot" aria-hidden="true"></span>
-              <span>TUTORIAL</span>
-            </button>
-
-            <div class="title-util-btns">
+            <div class="title-secondary-row">
               <button
-                id="btn-install-app"
-                class="icon-glass-btn icon-install-btn hidden"
+                id="btn-daily"
+                class="daily-cta"
                 type="button"
-                title="Install Primal Color App"
-                aria-label="Install App"
+                title="Play today's seeded Daily Prism Challenge"
               >
-                <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M12 4v10m0 0l-4-4m4 4l4-4M5 17v2a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-2"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
+                <span class="daily-star" aria-hidden="true">★</span>
+                <span id="daily-btn-label">DAILY</span>
+                <span id="daily-streak-pill" class="daily-streak-pill hidden"></span>
               </button>
+
               <button
-                id="btn-title-guide"
-                class="icon-glass-btn icon-guide-btn"
+                id="btn-online"
+                class="online-cta"
                 type="button"
-                title="Field Guide (?)"
-                aria-label="Open Field Guide"
+                title="Play Online with friends via Room Code"
               >
-                ?
+                <span class="online-dot" aria-hidden="true"></span>
+                <span>ONLINE</span>
               </button>
+
               <button
-                id="btn-title-mute"
-                class="icon-glass-btn"
+                id="btn-tutorial"
+                class="tutorial-cta"
                 type="button"
-                title="Toggle sound"
-                aria-label="Toggle sound"
+                title="Play interactive 6-step Bootcamp Tutorial"
               >
-                <svg class="icon-svg icon-sound-on" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
-                  <path
-                    d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-                <svg class="icon-svg icon-sound-off" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" opacity="0.55" />
-                  <path
-                    d="M16 9l5 6M21 9l-5 6"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2.2"
-                    stroke-linecap="round"
-                  />
-                </svg>
-              </button>
-              <button
-                id="btn-start-settings"
-                class="icon-glass-btn"
-                type="button"
-                title="Settings"
-                aria-label="Settings"
-              >
-                <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    d="M4 7h16M4 12h16M4 17h16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    opacity="0.55"
-                  />
-                  <circle cx="9" cy="7" r="2.6" fill="currentColor" />
-                  <circle cx="15" cy="12" r="2.6" fill="currentColor" />
-                  <circle cx="10" cy="17" r="2.6" fill="currentColor" />
-                </svg>
+                <span class="tut-dot" aria-hidden="true"></span>
+                <span>TUTORIAL</span>
               </button>
             </div>
           </div>
@@ -1137,8 +1153,18 @@
               <span class="mp-label">MATCH SETTINGS</span>
               <div class="mp-host-grid">
                 <div id="mp-mode-picker" class="mp-seg-group" role="radiogroup" aria-label="Online mode">
-                  <button type="button" class="mp-seg-btn active" data-mp-mode="1v1">1v1 DUEL</button>
-                  <button type="button" class="mp-seg-btn" data-mp-mode="3way">3-WAY FFA</button>
+                  <button type="button" class="mp-seg-btn active" data-mp-mode="1v1">
+                    <span class="mode-pips" aria-hidden="true">
+                      <i class="mode-pip pip-red"></i><i class="mode-pip pip-blue"></i>
+                    </span>
+                    <span>1v1 DUEL</span>
+                  </button>
+                  <button type="button" class="mp-seg-btn" data-mp-mode="3way">
+                    <span class="mode-pips" aria-hidden="true">
+                      <i class="mode-pip pip-red"></i><i class="mode-pip pip-yellow"></i><i class="mode-pip pip-blue"></i>
+                    </span>
+                    <span>1v1v1</span>
+                  </button>
                 </div>
                 <div class="mp-map-row">
                   <select id="mp-map-select" class="mp-select" aria-label="Select online arena"></select>
