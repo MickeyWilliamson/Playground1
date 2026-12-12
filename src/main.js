@@ -1096,7 +1096,7 @@ function openSettings(from) {
   btnResume.classList.toggle('hidden', !inMatch);
   btnRestartMatch.classList.toggle('hidden', !inMatch || state.isOnline);
   btnBackSetup.classList.toggle('hidden', !inMatch);
-  btnBackSetup.textContent = state.isOnline ? 'Leave Room' : 'Arenas';
+  btnBackSetup.textContent = state.isOnline ? 'Leave Room' : 'Main Menu';
   if (speedPickerEl && speedPickerEl.parentElement) {
     speedPickerEl.parentElement.classList.toggle('hidden', state.isOnline);
   }
@@ -1304,7 +1304,7 @@ function showGameOver() {
   } else {
     btnRematch.classList.remove('hidden');
     if (btnGameoverLobby) btnGameoverLobby.classList.add('hidden');
-    btnGameoverSetup.textContent = 'Arenas';
+    btnGameoverSetup.textContent = 'Main Menu';
     const curIdx = MAPS.findIndex((m) => m.id === state.mapId);
     const hasNext = isWin && !state.isDailyMatch && curIdx >= 0 && curIdx < MAPS.length - 1;
     btnNextArena.classList.toggle('hidden', !hasNext);
@@ -1573,7 +1573,7 @@ if (btnHudGuide) btnHudGuide.addEventListener('click', () => openGuide('playing'
 if (momentumWrapEl) {
   const showOverdriveTip = () => {
     audio.unlock();
-    showToast('Overdrive fills from captures & clashes — at 100%, boosts spawn (+28%), speed (+22%) & shields for 6.5s!', 'overdrive', 3600);
+    showToast('Overdrive (100%): +28% spawn, +22% speed & extra shields (6.5s)', 'overdrive', 3200);
   };
   momentumWrapEl.addEventListener('click', showOverdriveTip);
   momentumWrapEl.addEventListener('keydown', (e) => {
