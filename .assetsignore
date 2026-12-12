@@ -1,0 +1,7 @@
+.git
+.github
+.assetsignore
+.gitattributes
+README.md
+wrangler.jsonc
+worker

@@ -2,7 +2,7 @@
 
 A fast, full-screen abstract tower-capture strategy game built with pure HTML5 Canvas, procedural Web Audio, zero-cost WebRTC Online Multiplayer, and decoupled ES Modules (zero build step, zero external media assets, installable as a mobile PWA with offline play).
 
-**Play Live:** https://mickeywilliamson.github.io/Playground1/
+**Play Live:** https://mickeywilliamson.github.io/PrimalColor/
 
 ## Features
 
@@ -12,8 +12,9 @@ A fast, full-screen abstract tower-capture strategy game built with pure HTML5 C
 - **Daily Prism Challenge (`DAILY #N`):** Shared deterministic daily match worldwide (rotating handcrafted & procedural arenas across 3-Way and 1v1) with daily win-streak tracking and one-tap **Share Result & Challenge Links**.
 - **1v1 Duel & 3-Way FFA Modes + Procedural Random Arenas:** Switch anytime between `3-WAY` and `1v1`, play all 6 handcrafted arenas (**Classic Triad**, **Prism Nexus**, **Chromatic Maze**, **Citadel Crossfire**, **Solar Orbital**, **Primal Chaos**) or generate infinite NavGraph-verified symmetric **Random Arenas**.
 - **Mobile-First Controls & Rigid Screen Rotation:** Designed for effortless phone play (generous touch hitboxes, tap-to-select & chain-drag, one-tap `✕` on-canvas rally cancel chips + contextual `✕ STOP` dock button) and PC play (mouse drag, wheel scroll, click-drag carousel, hotkeys). Rotating your phone performs a pure rigid `90°` camera turn so tower positions and travel distances never shift mid-match.
-- **Installable Mobile App (PWA):** Includes Web App Manifest (`manifest.webmanifest`), PNG/maskable launcher icons (`icons/`), rich Open Graph social preview banner (`icons/og-banner.png`), and offline-ready Service Worker (`sw.js`).
-- **Interactive 5-Step Bootcamp Tutorial & Visual `?` Field Guide:** Automatically adapts instructions live between **Mouse** and **Touch**, with animated arrows, checklists, and graduation tracking.
+- **Installable Mobile App (PWA) & Update Banner:** Includes Web App Manifest (`manifest.webmanifest`), PNG/maskable launcher icons (`icons/`), rich Open Graph social preview banner (`icons/og-banner.png`), offline-ready Service Worker (`sw.js`), and a non-intrusive **Update Ready** refresh banner.
+- **In-Game Bug & Feature Feedback:** Accessible directly from Settings (`SEND FEEDBACK`). Submits Bug Reports, Feature Ideas, and Balance Notes with automatic device/mode diagnostics via the Cloudflare Worker (`worker/index.js`) straight to GitHub Issues, with a 1-tap Copy Report / Open on GitHub fallback on static hosts.
+- **Interactive 6-Step Bootcamp Tutorial & Visual `?` Field Guide:** Automatically adapts instructions live between **Mouse** and **Touch**, with animated arrows, checklists, and graduation tracking.
 - **Three Geometric Tower Archetypes & Tier I–III Evolution:**
   - **Forge (Circle):** `BALANCED` troop generator and versatile anchor.
   - **Prism (Triangle):** `LASER · +18% SPD` rapid spawner with a chromatic laser turret.
@@ -36,6 +37,7 @@ Simulation logic in `src/sim/` runs at a pure 60 Hz fixed timestep with zero Can
 - `src/input/pointerController.js` — Unified Mouse + Touch drag, tap-select, `▲` upgrade pills, `✕` rally cancel, and live input-mode detection
 - `src/render/` — `canvasRenderer.js`, `particles.js`
 - `src/audio/synthAudio.js` — Spatial pentatonic Web Audio synth & reactive ambient pulse
+- `worker/index.js` & `wrangler.jsonc` — Cloudflare Worker serving static assets + `/api/feedback` (creates labeled GitHub Issues when `GITHUB_FEEDBACK_TOKEN` is configured) & `/api/health`
 - `manifest.webmanifest`, `sw.js`, `icons/` — Installable PWA, offline caching & social preview assets
 
 ## Run Locally
