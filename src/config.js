@@ -13,6 +13,11 @@ export const FEEDBACK_CONFIG = {
   maxMessageLength: 1500,
 };
 
+export const MODE_LABELS = {
+  '3way': { short: '1v1v1', full: '1v1v1', lobby: '1v1v1' },
+  '1v1': { short: 'DUEL', full: '1v1 Duel', lobby: '1v1 DUEL' },
+};
+
 export const FACTIONS = ['red', 'yellow', 'blue'];
 
 export const COLORS = {

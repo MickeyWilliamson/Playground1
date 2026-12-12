@@ -304,7 +304,7 @@ export class MultiplayerSession {
         this.transport?.send(peerId, {
           type: 'join_rejected',
           reason: `Room ${this.roomCode} is full (${this._maxHumanSeats()} players max in ${
-            this.roomState.mode === '1v1' ? '1v1' : '3-Way'
+            this.roomState.mode === '1v1' ? '1v1 Duel' : '1v1v1'
           }).`,
         });
         return;

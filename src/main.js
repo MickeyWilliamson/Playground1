@@ -9,6 +9,7 @@ import {
   FACTION_COLORS,
   FACTION_LABELS,
   FEEDBACK_CONFIG,
+  MODE_LABELS,
   SIM_CONFIG,
 } from './config.js';
 import {
@@ -483,7 +484,7 @@ function buildMapPicker() {
     <span class="arena-card-name">Random Arena</span>
     <span class="arena-card-foot">
       <span class="arena-tag">↻ ${state.randomSeed}</span>
-      <span class="arena-tag">${state.matchMode === '1v1' ? '1v1' : '3-WAY'}</span>
+      <span class="arena-tag">${state.matchMode === '1v1' ? MODE_LABELS['1v1'].short : MODE_LABELS['3way'].short}</span>
     </span>
   `;
   rndBtn.addEventListener('click', () => {
@@ -526,7 +527,7 @@ function updateDailyCtaUI() {
   const cfg = getDailyChallengeConfig(getTodayDateKey());
   const ds = getDailyStatus(cfg.dateKey);
   btnDaily.classList.toggle('completed', ds.completed);
-  btnDaily.title = `${cfg.title}: ${cfg.mapLabel} (${cfg.mode === '1v1' ? '1v1' : '3-Way'} · ${cfg.difficulty})`;
+  btnDaily.title = `${cfg.title}: ${cfg.mapLabel} (${cfg.mode === '1v1' ? MODE_LABELS['1v1'].full : MODE_LABELS['3way'].full} · ${cfg.difficulty})`;
   if (dailyBtnLabelEl) {
     dailyBtnLabelEl.textContent = ds.completed ? `✓ DAILY #${cfg.dayNumber}` : `DAILY #${cfg.dayNumber}`;
   }
@@ -634,8 +635,13 @@ function createAttractSim() {
 
 function updateTutorialCtaUI() {
   if (!btnTutorial) return;
-  const needsAttn = !hasCompletedTutorial();
-  btnTutorial.classList.toggle('needs-attention', needsAttn);
+  const completed = hasCompletedTutorial();
+  btnTutorial.classList.toggle('needs-attention', !completed);
+  btnTutorial.classList.toggle('hidden', completed);
+  const secondaryRow = btnTutorial.closest('.title-secondary-row');
+  if (secondaryRow) {
+    secondaryRow.classList.toggle('is-two-col', completed);
+  }
 }
 
 function updateControlHintText() {
@@ -1027,7 +1033,8 @@ function startOnlineMatch(config, { isHost, myFaction }) {
   state.introFightAnnounced = false;
   state.screen = 'playing';
 
-  const modeTag = config.mode === '1v1' ? ' · 1v1' : ' · 3-WAY';
+  const modeTag =
+    config.mode === '1v1' ? ` · ${MODE_LABELS['1v1'].short}` : ` · ${MODE_LABELS['3way'].short}`;
   hudMapNameEl.textContent = `${state.sim.mapDef.name}${modeTag}`;
   hudEl.classList.remove('hidden');
   if (btnSpeed) btnSpeed.classList.add('hidden');
@@ -1168,7 +1175,8 @@ function buildFeedbackDiagnostics() {
             : 'Active Match'
       : 'Main Menu';
   const mapName = state.sim?.mapDef?.name || state.mapId;
-  const modeLabel = state.matchMode === '1v1' ? '1v1' : '3-Way';
+  const modeLabel =
+    state.matchMode === '1v1' ? MODE_LABELS['1v1'].full : MODE_LABELS['3way'].full;
   const modeSummary = `${modeLabel} · ${mapName} (${state.difficulty})`;
 
   return {
@@ -1390,7 +1398,8 @@ function buildSharePayload({ isWin, stars, elapsedSec, dailyStatus }) {
   const factionEmoji =
     state.playerFaction === 'red' ? '🔴' : state.playerFaction === 'yellow' ? '🟡' : '🔵';
   const starStr = '★'.repeat(stars) + '☆'.repeat(Math.max(0, 3 - stars));
-  const modeLabel = state.matchMode === '1v1' ? '1v1' : '3-Way';
+  const modeLabel =
+    state.matchMode === '1v1' ? MODE_LABELS['1v1'].full : MODE_LABELS['3way'].full;
   const diffLabel = state.difficulty.charAt(0).toUpperCase() + state.difficulty.slice(1);
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
   const params = new URLSearchParams();
@@ -2497,8 +2506,11 @@ function applyUrlChallengeParams() {
       state.mapId = mapParam;
       loaded = true;
     }
-    if (modeParam === '1v1' || modeParam === '3way') {
-      state.matchMode = modeParam;
+    if (modeParam === '1v1' || modeParam === 'duel') {
+      state.matchMode = '1v1';
+      loaded = true;
+    } else if (modeParam === '3way' || modeParam === '1v1v1') {
+      state.matchMode = '3way';
       loaded = true;
     }
     if (['easy', 'normal', 'hard'].includes(diffParam)) {
@@ -2801,7 +2813,8 @@ function renderMpLobby(roomState) {
       roomState.mapId === 'random'
         ? `Random Arena (${roomState.randomSeed})`
         : mapObj?.name || roomState.mapId;
-    const modeName = roomState.mode === '1v1' ? '1v1 Duel' : '3-Way FFA';
+    const modeName =
+      roomState.mode === '1v1' ? MODE_LABELS['1v1'].full : MODE_LABELS['3way'].full;
     mpGuestSummaryEl.textContent = `${modeName} · ${mapName}`;
   }
 
