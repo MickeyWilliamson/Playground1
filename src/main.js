@@ -4,9 +4,11 @@
 
 import {
   AI_PERSONALITIES,
+  APP_VERSION,
   COLORS,
   FACTION_COLORS,
   FACTION_LABELS,
+  FEEDBACK_CONFIG,
   SIM_CONFIG,
 } from './config.js';
 import {
@@ -63,6 +65,8 @@ const state = {
   screen: 'start', // 'start' | 'playing' | 'paused' | 'gameover' | 'tutorial_done'
   settingsOpenedFrom: 'start',
   guideOpenedFrom: 'start',
+  feedbackOpenedFrom: 'start',
+  feedbackCategory: 'bug',
   isTutorial: false,
   tutorial: null,
   tutorialState: null,
@@ -127,6 +131,7 @@ const btnTutBackTitle = document.getElementById('btn-tut-back-title');
 const screenStartEl = document.getElementById('screen-start');
 const screenGuideEl = document.getElementById('screen-guide');
 const screenSettingsEl = document.getElementById('screen-settings');
+const screenFeedbackEl = document.getElementById('screen-feedback');
 const screenOnboardingEl = document.getElementById('screen-onboarding');
 const screenMultiplayerEl = document.getElementById('screen-multiplayer');
 const screenHostDroppedEl = document.getElementById('screen-host-dropped');
@@ -169,6 +174,27 @@ const btnCloseGuide = document.getElementById('btn-close-guide');
 const btnGuideGotit = document.getElementById('btn-guide-gotit');
 const btnGuideTutorial = document.getElementById('btn-guide-tutorial');
 const btnSettingsGuide = document.getElementById('btn-settings-guide');
+
+// Feedback Modal Controls
+const btnSettingsFeedback = document.getElementById('btn-settings-feedback');
+const btnCloseFeedback = document.getElementById('btn-close-feedback');
+const feedbackFormEl = document.getElementById('feedback-form');
+const feedbackCatPickerEl = document.getElementById('feedback-cat-picker');
+const feedbackAuthorInput = document.getElementById('feedback-author');
+const feedbackMessageInput = document.getElementById('feedback-message');
+const feedbackWebsiteInput = document.getElementById('feedback-website');
+const feedbackCharCountEl = document.getElementById('feedback-char-count');
+const feedbackDiagPreviewEl = document.getElementById('feedback-diag-preview');
+const feedbackStatusEl = document.getElementById('feedback-status');
+const feedbackFallbackEl = document.getElementById('feedback-fallback');
+const btnFeedbackCopy = document.getElementById('btn-feedback-copy');
+const btnFeedbackGithub = document.getElementById('btn-feedback-github');
+const btnFeedbackSubmit = document.getElementById('btn-feedback-submit');
+const btnFeedbackCancel = document.getElementById('btn-feedback-cancel');
+const feedbackSuccessEl = document.getElementById('feedback-success');
+const feedbackSuccessTextEl = document.getElementById('feedback-success-text');
+const btnFeedbackDone = document.getElementById('btn-feedback-done');
+const btnFeedbackAnother = document.getElementById('btn-feedback-another');
 
 const colorPickerEl = document.getElementById('color-picker');
 const modePickerEl = document.getElementById('mode-picker');
@@ -1069,6 +1095,7 @@ function openStartScreen() {
   eventToastEl.classList.add('hidden');
   screenGuideEl.classList.add('hidden');
   screenSettingsEl.classList.add('hidden');
+  if (screenFeedbackEl) screenFeedbackEl.classList.add('hidden');
   if (screenOnboardingEl) screenOnboardingEl.classList.add('hidden');
   if (screenMultiplayerEl) screenMultiplayerEl.classList.add('hidden');
   if (screenHostDroppedEl) screenHostDroppedEl.classList.add('hidden');
@@ -1111,6 +1138,246 @@ function closeSettings() {
     state.screen = 'playing';
     state.lastFrameTime = performance.now();
     audio.setAmbientActive(true, state.combatHeat);
+  }
+}
+
+const FEEDBACK_CATEGORY_META = {
+  bug: { prefix: 'Bug', label: 'bug' },
+  idea: { prefix: 'Idea', label: 'enhancement' },
+  balance: { prefix: 'Balance', label: 'balance' },
+};
+
+function buildFeedbackDiagnostics() {
+  const w = Math.round(window.innerWidth || 0);
+  const h = Math.round(window.innerHeight || 0);
+  const orient = h > w ? 'Portrait' : 'Landscape';
+  const inputMode =
+    typeof pointer.getInputMode === 'function' ? pointer.getInputMode() : state.inputMode;
+  const isStandalone =
+    (typeof window.matchMedia === 'function' &&
+      window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true;
+  const screenName =
+    state.feedbackOpenedFrom === 'playing'
+      ? state.isOnline
+        ? 'Online Match'
+        : state.isTutorial
+          ? 'Bootcamp Tutorial'
+          : state.isDailyMatch
+            ? 'Daily Challenge'
+            : 'Active Match'
+      : 'Main Menu';
+  const mapName = state.sim?.mapDef?.name || state.mapId;
+  const modeLabel = state.matchMode === '1v1' ? '1v1' : '3-Way';
+  const modeSummary = `${modeLabel} · ${mapName} (${state.difficulty})`;
+
+  return {
+    version: `v${APP_VERSION}`,
+    screen: screenName,
+    mode: modeSummary,
+    input: inputMode === 'touch' ? 'Touch' : 'Mouse',
+    viewport: `${w}×${h} ${orient}`,
+    standalone: isStandalone,
+    origin: window.location.origin,
+  };
+}
+
+function formatFeedbackPlainText({ category, author, message, meta }) {
+  const catInfo = FEEDBACK_CATEGORY_META[category] || FEEDBACK_CATEGORY_META.bug;
+  return [
+    `[Primal Color ${catInfo.prefix}]`,
+    author ? `From: ${author}` : 'From: Anonymous',
+    '',
+    message,
+    '',
+    `Diagnostics: ${meta.version} | ${meta.screen} | ${meta.mode} | ${meta.input} | ${meta.viewport} | PWA: ${meta.standalone ? 'Yes' : 'No'}`,
+  ].join('\n');
+}
+
+function buildGitHubIssueUrl({ category, author, message, meta }) {
+  const catInfo = FEEDBACK_CATEGORY_META[category] || FEEDBACK_CATEGORY_META.bug;
+  const firstLine = message.split('\n')[0].replace(/\s+/g, ' ').trim();
+  const summary = firstLine.length > 68 ? `${firstLine.slice(0, 65).trimEnd()}...` : firstLine;
+  const title = `[${catInfo.prefix}] ${summary || 'Player Feedback'}`;
+  const body = [
+    `### ${catInfo.prefix} Report`,
+    '',
+    message,
+    '',
+    '---',
+    `**From:** ${author || 'Anonymous'}`,
+    `**Diagnostics:** ${meta.version} · ${meta.screen} · ${meta.mode} · ${meta.input} · ${meta.viewport} · PWA ${meta.standalone ? 'Yes' : 'No'}`,
+  ].join('\n');
+  const params = new URLSearchParams({
+    title,
+    body,
+    labels: `playtest-feedback,${catInfo.label}`,
+  });
+  return `https://github.com/${FEEDBACK_CONFIG.githubRepo}/issues/new?${params.toString()}`;
+}
+
+function setFeedbackCategory(category) {
+  const safe = FEEDBACK_CATEGORY_META[category] ? category : 'bug';
+  state.feedbackCategory = safe;
+  if (feedbackCatPickerEl) {
+    feedbackCatPickerEl.querySelectorAll('.feedback-cat-btn').forEach((btn) => {
+      const active = btn.dataset.category === safe;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-checked', String(active));
+    });
+  }
+}
+
+function updateFeedbackCharCount() {
+  if (!feedbackCharCountEl || !feedbackMessageInput) return;
+  const len = feedbackMessageInput.value.length;
+  feedbackCharCountEl.textContent = `${len} / ${FEEDBACK_CONFIG.maxMessageLength}`;
+}
+
+function setFeedbackStatus(text, isError = false) {
+  if (!feedbackStatusEl) return;
+  if (!text) {
+    feedbackStatusEl.textContent = '';
+    feedbackStatusEl.classList.add('hidden');
+    feedbackStatusEl.classList.remove('is-error');
+    return;
+  }
+  feedbackStatusEl.textContent = text;
+  feedbackStatusEl.classList.toggle('is-error', isError);
+  feedbackStatusEl.classList.remove('hidden');
+}
+
+function resetFeedbackFormView() {
+  if (feedbackFormEl) feedbackFormEl.classList.remove('hidden');
+  if (feedbackSuccessEl) feedbackSuccessEl.classList.add('hidden');
+  if (feedbackFallbackEl) feedbackFallbackEl.classList.add('hidden');
+  setFeedbackStatus('');
+  if (btnFeedbackSubmit) {
+    btnFeedbackSubmit.disabled = false;
+    btnFeedbackSubmit.textContent = 'SEND FEEDBACK';
+  }
+}
+
+function openFeedbackModal(from = 'settings') {
+  if (!screenFeedbackEl) return;
+  audio.unlock();
+  audio.playUiClick();
+  if (from === 'settings') {
+    screenSettingsEl.classList.add('hidden');
+    state.feedbackOpenedFrom = state.settingsOpenedFrom;
+  } else {
+    state.feedbackOpenedFrom = from;
+    if (from === 'playing' && !state.isOnline) {
+      state.screen = 'paused';
+      pointer.reset();
+      audio.setAmbientActive(false, 0);
+    }
+  }
+  resetFeedbackFormView();
+  if (feedbackAuthorInput && !feedbackAuthorInput.value && state.playerName) {
+    feedbackAuthorInput.value = state.playerName;
+  }
+  setFeedbackCategory(state.feedbackCategory || 'bug');
+  updateFeedbackCharCount();
+  const meta = buildFeedbackDiagnostics();
+  if (feedbackDiagPreviewEl) {
+    feedbackDiagPreviewEl.textContent = `Auto-attached: ${meta.version} · ${meta.screen} · ${meta.input} · ${meta.viewport}`;
+  }
+  screenFeedbackEl.classList.remove('hidden');
+  if (feedbackMessageInput) {
+    setTimeout(() => feedbackMessageInput.focus(), 40);
+  }
+}
+
+function closeFeedbackModal() {
+  if (!screenFeedbackEl || screenFeedbackEl.classList.contains('hidden')) return;
+  audio.playUiClick();
+  screenFeedbackEl.classList.add('hidden');
+  if (state.feedbackOpenedFrom === 'playing' && !state.isOnline) {
+    state.screen = 'playing';
+    state.lastFrameTime = performance.now();
+    audio.setAmbientActive(true, state.combatHeat);
+  }
+}
+
+async function submitFeedback(e) {
+  if (e) e.preventDefault();
+  if (!feedbackMessageInput) return;
+  audio.unlock();
+
+  const message = feedbackMessageInput.value.trim();
+  if (message.length < FEEDBACK_CONFIG.minMessageLength) {
+    audio.playUiClick();
+    setFeedbackStatus(
+      `Please write at least ${FEEDBACK_CONFIG.minMessageLength} characters so we have enough detail.`,
+      true
+    );
+    feedbackMessageInput.focus();
+    return;
+  }
+
+  const author = (feedbackAuthorInput?.value || '').trim().slice(0, 40);
+  const website = (feedbackWebsiteInput?.value || '').trim();
+  const category = state.feedbackCategory || 'bug';
+  const meta = buildFeedbackDiagnostics();
+
+  setFeedbackStatus('');
+  if (feedbackFallbackEl) feedbackFallbackEl.classList.add('hidden');
+  if (btnFeedbackSubmit) {
+    btnFeedbackSubmit.disabled = true;
+    btnFeedbackSubmit.textContent = 'SENDING...';
+  }
+
+  // Always prepare the fallback GitHub link in case direct Worker relay isn't active
+  const issueUrl = buildGitHubIssueUrl({ category, author, message, meta });
+  if (btnFeedbackGithub) {
+    btnFeedbackGithub.href = issueUrl;
+  }
+
+  try {
+    const res = await fetch(FEEDBACK_CONFIG.apiPath, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ category, author, message, website, meta }),
+    });
+    const data = await res.json().catch(() => ({}));
+
+    if (res.ok && data?.ok) {
+      audio.playUiClick();
+      feedbackMessageInput.value = '';
+      updateFeedbackCharCount();
+      if (feedbackFormEl) feedbackFormEl.classList.add('hidden');
+      if (feedbackSuccessTextEl) {
+        feedbackSuccessTextEl.textContent = data.issueNumber
+          ? `Logged as Issue #${data.issueNumber}. Thanks for helping improve Primal Color!`
+          : 'Thanks for helping improve Primal Color!';
+      }
+      if (feedbackSuccessEl) feedbackSuccessEl.classList.remove('hidden');
+      return;
+    }
+
+    // Rate-limit or validation error from live Worker
+    if (res.status === 400 || res.status === 413 || res.status === 429) {
+      setFeedbackStatus(data?.error || 'Could not send feedback — please check your message.', true);
+      if (btnFeedbackSubmit) {
+        btnFeedbackSubmit.disabled = false;
+        btnFeedbackSubmit.textContent = 'SEND FEEDBACK';
+      }
+      return;
+    }
+
+    // Static host (404/405 on GitHub Pages) or unconfigured secret (503) -> clean 1-tap fallback
+    if (feedbackFallbackEl) feedbackFallbackEl.classList.remove('hidden');
+    if (btnFeedbackSubmit) {
+      btnFeedbackSubmit.disabled = false;
+      btnFeedbackSubmit.textContent = 'TRY AGAIN';
+    }
+  } catch {
+    if (feedbackFallbackEl) feedbackFallbackEl.classList.remove('hidden');
+    if (btnFeedbackSubmit) {
+      btnFeedbackSubmit.disabled = false;
+      btnFeedbackSubmit.textContent = 'TRY AGAIN';
+    }
   }
 }
 
@@ -1675,6 +1942,72 @@ screenSettingsEl.addEventListener('click', (e) => {
   }
 });
 
+// Feedback modal event bindings
+if (btnSettingsFeedback) {
+  btnSettingsFeedback.addEventListener('click', () => openFeedbackModal('settings'));
+}
+if (btnCloseFeedback) btnCloseFeedback.addEventListener('click', closeFeedbackModal);
+if (btnFeedbackCancel) btnFeedbackCancel.addEventListener('click', closeFeedbackModal);
+if (btnFeedbackDone) btnFeedbackDone.addEventListener('click', closeFeedbackModal);
+if (btnFeedbackAnother) {
+  btnFeedbackAnother.addEventListener('click', () => {
+    audio.playUiClick();
+    resetFeedbackFormView();
+    feedbackMessageInput?.focus();
+  });
+}
+if (screenFeedbackEl) {
+  screenFeedbackEl.addEventListener('click', (e) => {
+    if (e.target === screenFeedbackEl) {
+      closeFeedbackModal();
+    }
+  });
+}
+if (feedbackCatPickerEl) {
+  feedbackCatPickerEl.addEventListener('click', (e) => {
+    const btn = e.target.closest('.feedback-cat-btn');
+    if (!btn) return;
+    audio.unlock();
+    audio.playUiClick();
+    setFeedbackCategory(btn.dataset.category);
+  });
+}
+if (feedbackMessageInput) {
+  feedbackMessageInput.addEventListener('input', () => {
+    updateFeedbackCharCount();
+    if (feedbackStatusEl && !feedbackStatusEl.classList.contains('hidden')) {
+      setFeedbackStatus('');
+    }
+  });
+}
+if (feedbackFormEl) {
+  feedbackFormEl.addEventListener('submit', submitFeedback);
+}
+if (btnFeedbackCopy) {
+  btnFeedbackCopy.addEventListener('click', async () => {
+    audio.unlock();
+    audio.playUiClick();
+    const message = (feedbackMessageInput?.value || '').trim();
+    const author = (feedbackAuthorInput?.value || '').trim().slice(0, 40);
+    const meta = buildFeedbackDiagnostics();
+    const text = formatFeedbackPlainText({
+      category: state.feedbackCategory || 'bug',
+      author,
+      message,
+      meta,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      btnFeedbackCopy.textContent = 'COPIED!';
+      setTimeout(() => {
+        if (btnFeedbackCopy) btnFeedbackCopy.textContent = 'COPY REPORT';
+      }, 1800);
+    } catch {
+      setFeedbackStatus('Copy blocked by browser — tap Open on GitHub or select your text manually.', true);
+    }
+  });
+}
+
 btnSpeed.addEventListener('click', () => {
   if (state.isOnline) return;
   audio.unlock();
@@ -1815,17 +2148,25 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  // Ignore global gameplay hotkeys while typing inside inputs (e.g. player name / room code)
+  // Ignore global gameplay hotkeys while typing inside inputs (e.g. player name / room code / feedback)
   const tag = e.target?.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') {
-    if (e.key === 'Escape' && screenMultiplayerEl && !screenMultiplayerEl.classList.contains('hidden')) {
-      closeOnlineModal();
+    if (e.key === 'Escape') {
+      if (screenFeedbackEl && !screenFeedbackEl.classList.contains('hidden')) {
+        closeFeedbackModal();
+      } else if (screenMultiplayerEl && !screenMultiplayerEl.classList.contains('hidden')) {
+        closeOnlineModal();
+      }
     }
     return;
   }
 
-  // Escape ALWAYS closes Online, Onboarding, Guide, or Settings modal cleanly
+  // Escape ALWAYS closes Feedback, Online, Onboarding, Guide, or Settings modal cleanly
   if (e.key === 'Escape') {
+    if (screenFeedbackEl && !screenFeedbackEl.classList.contains('hidden')) {
+      closeFeedbackModal();
+      return;
+    }
     if (screenMultiplayerEl && !screenMultiplayerEl.classList.contains('hidden')) {
       closeOnlineModal();
       return;
@@ -2698,11 +3039,66 @@ window.addEventListener('pagehide', () => {
  * Progressive Web App installation & offline Service Worker registration.
  */
 function initPwa() {
+  const updateBannerEl = document.getElementById('pwa-update-banner');
+  const btnPwaUpdate = document.getElementById('btn-pwa-update');
+  const btnPwaUpdateDismiss = document.getElementById('btn-pwa-update-dismiss');
+  let waitingWorker = null;
+  let reloadingForUpdate = false;
+
+  const showUpdateBanner = (worker) => {
+    if (!worker || !updateBannerEl) return;
+    waitingWorker = worker;
+    updateBannerEl.classList.remove('hidden');
+  };
+
+  if (btnPwaUpdate) {
+    btnPwaUpdate.addEventListener('click', () => {
+      audio.unlock();
+      audio.playUiClick();
+      if (waitingWorker) {
+        btnPwaUpdate.disabled = true;
+        btnPwaUpdate.textContent = 'UPDATING...';
+        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+      } else {
+        window.location.reload();
+      }
+    });
+  }
+
+  if (btnPwaUpdateDismiss) {
+    btnPwaUpdateDismiss.addEventListener('click', () => {
+      audio.playUiClick();
+      updateBannerEl?.classList.add('hidden');
+    });
+  }
+
   if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (reloadingForUpdate) return;
+      reloadingForUpdate = true;
+      window.location.reload();
+    });
+
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {
-        // Ignore if served from an unsupported origin or restricted context
-      });
+      navigator.serviceWorker
+        .register('./sw.js', { scope: './' })
+        .then((reg) => {
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            showUpdateBanner(reg.waiting);
+          }
+          reg.addEventListener('updatefound', () => {
+            const installing = reg.installing;
+            if (!installing) return;
+            installing.addEventListener('statechange', () => {
+              if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+                showUpdateBanner(installing);
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // Ignore if served from an unsupported origin or restricted context
+        });
     });
   }
 

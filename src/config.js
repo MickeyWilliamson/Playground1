@@ -3,6 +3,15 @@
  * Single source of truth shared by simulation, AI, renderer, input, and audio.
  */
 
+export const APP_VERSION = '3.4';
+
+export const FEEDBACK_CONFIG = {
+  apiPath: '/api/feedback',
+  githubRepo: 'MickeyWilliamson/PrimalColor',
+  minMessageLength: 5,
+  maxMessageLength: 1500,
+};
+
 export const FACTIONS = ['red', 'yellow', 'blue'];
 
 export const COLORS = {

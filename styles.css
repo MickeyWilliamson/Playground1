@@ -3328,5 +3328,291 @@ body.colorblind-mode .cb-mark {
   }
 }
 
+/* ==========================================================================
+   In-Game Feedback Modal & PWA Update Ready Banner (Strict RYB + Obsidian)
+   ========================================================================== */
+
+.feedback-modal {
+  width: min(460px, 94vw);
+  max-height: min(90dvh, 720px);
+  overflow-y: auto;
+  gap: 14px;
+}
+
+.feedback-form {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.feedback-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.feedback-cat-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px 8px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  color: var(--c-text-dim);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.feedback-cat-btn:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  color: var(--c-white);
+}
+
+.feedback-cat-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.feedback-cat-btn.cat-red.active {
+  background: rgba(255, 51, 71, 0.18);
+  border-color: var(--c-red);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 51, 71, 0.28);
+}
+
+.feedback-cat-btn.cat-yellow.active {
+  background: rgba(255, 217, 26, 0.16);
+  border-color: var(--c-yellow);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(255, 217, 26, 0.25);
+}
+
+.feedback-cat-btn.cat-blue.active {
+  background: rgba(26, 140, 255, 0.2);
+  border-color: var(--c-blue);
+  color: #ffffff;
+  box-shadow: 0 0 18px rgba(26, 140, 255, 0.3);
+}
+
+.feedback-input {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.feedback-textarea {
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.45;
+  resize: vertical;
+  min-height: 96px;
+  max-height: 220px;
+}
+
+.feedback-char-count {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--c-text-dim);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.feedback-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.feedback-diag {
+  padding: 8px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--c-text-dim);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.feedback-status {
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  line-height: 1.35;
+  background: rgba(26, 140, 255, 0.15);
+  border: 1px solid rgba(26, 140, 255, 0.45);
+  color: #ffffff;
+}
+
+.feedback-status.is-error {
+  background: rgba(255, 51, 71, 0.16);
+  border-color: rgba(255, 51, 71, 0.55);
+  color: #ffd6da;
+}
+
+.feedback-fallback {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 13px;
+  background: rgba(255, 217, 26, 0.08);
+  border: 1px solid rgba(255, 217, 26, 0.34);
+}
+
+.feedback-fallback-text {
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: rgba(255, 248, 214, 0.94);
+}
+
+.feedback-fallback-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.feedback-fallback-actions > * {
+  flex: 1 1 130px;
+  text-align: center;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.feedback-success {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+
+.feedback-success-mark {
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  font-weight: 800;
+  color: #ffffff;
+  background: rgba(26, 140, 255, 0.22);
+  border: 2px solid var(--c-blue);
+  box-shadow: 0 0 24px rgba(26, 140, 255, 0.35);
+}
+
+.feedback-success-title {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.feedback-success-sub {
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--c-text-dim);
+  max-width: 340px;
+}
+
+.feedback-success .modal-actions {
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* Non-intrusive PWA Update Ready Banner */
+.pwa-update-banner {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 999px;
+  background: rgba(8, 12, 24, 0.92);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 22px rgba(26, 140, 255, 0.25);
+  max-width: calc(100vw - 24px);
+  animation: toastPop 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pwa-update-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--c-blue);
+  box-shadow: 0 0 10px var(--c-blue);
+  flex-shrink: 0;
+}
+
+.pwa-update-text {
+  font-size: 0.76rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--c-white);
+  white-space: nowrap;
+}
+
+.pwa-update-btn {
+  appearance: none;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: none;
+  background: var(--c-blue);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.pwa-update-dismiss {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--c-text-dim);
+  font-size: 0.78rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 440px) {
+  .feedback-modal {
+    padding: 18px;
+  }
+
+  .feedback-cat-btn {
+    padding: 9px 6px;
+    font-size: 0.72rem;
+    gap: 5px;
+  }
+}
+
 
 

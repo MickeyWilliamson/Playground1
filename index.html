@@ -17,8 +17,8 @@
       property="og:description"
       content="Fast-paced geometric tower-capture strategy. Play 3-Way FFA, 1v1 Duels, Random Arenas & Daily Challenges free in your browser."
     />
-    <meta property="og:url" content="https://mickeywilliamson.github.io/Playground1/" />
-    <meta property="og:image" content="https://mickeywilliamson.github.io/Playground1/icons/og-banner.png" />
+    <meta property="og:url" content="https://mickeywilliamson.github.io/PrimalColor/" />
+    <meta property="og:image" content="https://mickeywilliamson.github.io/PrimalColor/icons/og-banner.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -27,7 +27,7 @@
       name="twitter:description"
       content="Command Red, Yellow & Blue armies across geometric arenas. 3-Way FFA, 1v1 Duels & Daily Challenges."
     />
-    <meta name="twitter:image" content="https://mickeywilliamson.github.io/Playground1/icons/og-banner.png" />
+    <meta name="twitter:image" content="https://mickeywilliamson.github.io/PrimalColor/icons/og-banner.png" />
     <meta name="theme-color" content="#05070E" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -819,6 +819,13 @@
               </button>
             </div>
 
+            <div class="setting-row">
+              <span>Feedback &amp; Bugs</span>
+              <button id="btn-settings-feedback" class="toggle-pill" type="button">
+                SEND FEEDBACK
+              </button>
+            </div>
+
             <div id="settings-install-row" class="setting-row hidden">
               <span>Install App</span>
               <button id="btn-settings-install" class="toggle-pill active" type="button">
@@ -835,6 +842,149 @@
             <button id="btn-resume" class="play-cta modal-primary hidden" type="button">RESUME</button>
             <button id="btn-restart-match" class="glass-btn hidden" type="button">Restart</button>
             <button id="btn-back-setup" class="glass-btn hidden" type="button">Main Menu</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Frosted Glass In-Game Feedback & Bug Report Modal -->
+      <section
+        id="screen-feedback"
+        class="glass-backdrop hidden"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="feedback-title"
+      >
+        <div class="glass-modal feedback-modal">
+          <div class="modal-header">
+            <h2 id="feedback-title">SEND FEEDBACK</h2>
+            <button id="btn-close-feedback" class="icon-glass-btn icon-close-btn" type="button" aria-label="Close">
+              <svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M6 6l12 12M18 6L6 18"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.4"
+                  stroke-linecap="round"
+                />
+              </svg>
+            </button>
+          </div>
+
+          <form id="feedback-form" class="feedback-form" novalidate>
+            <div class="mp-field-row">
+              <span class="mp-label">Category</span>
+              <div id="feedback-cat-picker" class="feedback-cat-grid" role="radiogroup" aria-label="Feedback category">
+                <button
+                  type="button"
+                  class="feedback-cat-btn cat-red active"
+                  data-category="bug"
+                  role="radio"
+                  aria-checked="true"
+                >
+                  <span class="feedback-cat-dot dot-red" aria-hidden="true"></span>
+                  <span>BUG</span>
+                </button>
+                <button
+                  type="button"
+                  class="feedback-cat-btn cat-yellow"
+                  data-category="idea"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  <span class="feedback-cat-dot dot-yellow" aria-hidden="true"></span>
+                  <span>IDEA</span>
+                </button>
+                <button
+                  type="button"
+                  class="feedback-cat-btn cat-blue"
+                  data-category="balance"
+                  role="radio"
+                  aria-checked="false"
+                >
+                  <span class="feedback-cat-dot dot-blue" aria-hidden="true"></span>
+                  <span>BALANCE</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="mp-field-row">
+              <label class="mp-label" for="feedback-author">Your Name (Optional)</label>
+              <input
+                id="feedback-author"
+                class="mp-input feedback-input"
+                type="text"
+                maxlength="40"
+                autocomplete="nickname"
+                placeholder="e.g. Alex (leave blank for anonymous)"
+              />
+            </div>
+
+            <div class="mp-field-row">
+              <div class="mp-section-head">
+                <label class="mp-label" for="feedback-message">Details</label>
+                <span id="feedback-char-count" class="feedback-char-count">0 / 1500</span>
+              </div>
+              <textarea
+                id="feedback-message"
+                class="mp-input feedback-textarea"
+                rows="4"
+                maxlength="1500"
+                required
+                placeholder="Describe the bug, steps to reproduce, or feature idea..."
+              ></textarea>
+            </div>
+
+            <!-- Spam honeypot (hidden offscreen from humans) -->
+            <input
+              id="feedback-website"
+              class="feedback-hp"
+              type="text"
+              name="website"
+              tabindex="-1"
+              autocomplete="off"
+              aria-hidden="true"
+            />
+
+            <div id="feedback-diag-preview" class="feedback-diag" aria-label="Attached diagnostics"></div>
+
+            <div id="feedback-status" class="feedback-status hidden" role="status" aria-live="polite"></div>
+
+            <div id="feedback-fallback" class="feedback-fallback hidden">
+              <p class="feedback-fallback-text">
+                Direct submit isn't active on this host yet — send your formatted report in one tap:
+              </p>
+              <div class="feedback-fallback-actions">
+                <button id="btn-feedback-copy" class="glass-btn" type="button">COPY REPORT</button>
+                <a
+                  id="btn-feedback-github"
+                  class="glass-btn feedback-link-btn"
+                  href="https://github.com/MickeyWilliamson/PrimalColor/issues/new"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  OPEN ON GITHUB
+                </a>
+              </div>
+            </div>
+
+            <div class="modal-actions">
+              <button id="btn-feedback-submit" class="play-cta modal-primary" type="submit">
+                SEND FEEDBACK
+              </button>
+              <button id="btn-feedback-cancel" class="glass-btn" type="button">Cancel</button>
+            </div>
+          </form>
+
+          <div id="feedback-success" class="feedback-success hidden">
+            <div class="feedback-success-mark" aria-hidden="true">✓</div>
+            <h3 class="feedback-success-title">FEEDBACK RECEIVED</h3>
+            <p id="feedback-success-text" class="feedback-success-sub">
+              Thanks for helping shape Primal Color!
+            </p>
+            <div class="modal-actions">
+              <button id="btn-feedback-done" class="play-cta modal-primary" type="button">DONE</button>
+              <button id="btn-feedback-another" class="glass-btn" type="button">Send Another</button>
+            </div>
           </div>
         </div>
       </section>
@@ -1106,6 +1256,14 @@
           </div>
         </div>
       </section>
+
+      <!-- Non-intrusive PWA Update Ready Banner -->
+      <div id="pwa-update-banner" class="pwa-update-banner hidden" role="status" aria-live="polite">
+        <span class="pwa-update-dot" aria-hidden="true"></span>
+        <span class="pwa-update-text">NEW VERSION READY</span>
+        <button id="btn-pwa-update" class="pwa-update-btn" type="button">REFRESH</button>
+        <button id="btn-pwa-update-dismiss" class="pwa-update-dismiss" type="button" aria-label="Dismiss update">✕</button>
+      </div>
     </div>
 
     <script type="module" src="src/main.js"></script>
